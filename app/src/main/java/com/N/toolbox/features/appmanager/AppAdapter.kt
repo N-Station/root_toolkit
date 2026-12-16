@@ -34,7 +34,7 @@ class AppAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = getItem(position)
         holder.b.tvAppName.text = item.appName
-        holder.b.tvPackageName.text = "${item.packageName} · v${item.versionName} (API ${item.targetSdk})"
+        holder.b.tvPackageName.text = if (item.versionName.isNotBlank()) "${item.packageName} · v${item.versionName}" else item.packageName
 
         val tags = buildList {
             if (item.isSystem) add("系统") else add("用户")

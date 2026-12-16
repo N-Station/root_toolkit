@@ -20,6 +20,7 @@ import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
 import com.N.toolbox.databinding.ActivityMainBinding
 import com.N.toolbox.features.global.ToolboxMonitorService
+import com.N.toolbox.features.perf.PerfStatsHolder
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -50,6 +51,8 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.addOnBackStackChangedListener {
             backCallback.isEnabled = supportFragmentManager.backStackEntryCount > 0
         }
+
+        PerfStatsHolder.registerSyncReceiver(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -97,7 +100,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun startSilentMonitorService() {
         try {
-            ContextCompat.startForegroundService(this, Intent(this, ToolboxMonitorService::class.java))
+            val intent = Intent(this, ToolboxMonitorService::class.java).apply {
+                action = ToolboxMonitorService.ACTION_REQUEST_SYNC
+            }
+            ContextCompat.startForegroundService(this, intent)
         } catch (_: Exception) {
         }
     }

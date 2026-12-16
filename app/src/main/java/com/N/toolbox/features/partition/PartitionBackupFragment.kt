@@ -120,15 +120,15 @@ class PartitionBackupFragment : Fragment() {
     private fun showPartitionMenu(item: PartitionItem) {
         val sizeText = formatSize(item.sizeBytes)
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("${item.name} ($sizeText)")
-            .setMessage("${item.byNamePath}\n-> ${item.blockDevice}")
-            .setItems(arrayOf("读取备份 (.img)", "写入镜像 (.img)")) { _, which ->
+            .setTitle("${item.name} ($sizeText)\n${item.blockDevice}")
+            .setItems(arrayOf("读取备份 (.img)", "写入镜像 (.img)", "清空分区 (/dev/zero)")) { _, which ->
                 when (which) {
                     0 -> backupPartition(item)
                     1 -> {
                         pendingWriteTarget = item
                         pickImageLauncher.launch(arrayOf("*/*"))
                     }
+                    2 -> confirmAndWipePartition(item)
                 }
             }
             .setNegativeButton("取消", null)
@@ -154,12 +154,39 @@ class PartitionBackupFragment : Fragment() {
     private fun confirmAndFlashPartition(item: PartitionItem, uri: Uri) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("确认写入 ${item.name}？")
-            .setMessage("将把所选镜像直接写入 ${item.byNamePath}，错误镜像可能导致设备无法启动。")
+            .setMessage("将把所选镜像直接写入 ${item.byNamePath}\n(${item.blockDevice})，错误镜像可能导致设备无法启动。")
             .setPositiveButton("确认写入") { _, _ ->
                 flashPartition(item, uri)
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun confirmAndWipePartition(item: PartitionItem) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("确认清空 ${item.name}？")
+            .setMessage("将使用零字节彻底擦除 ${item.byNamePath}\n(${item.blockDevice})，此操作不可逆！")
+            .setPositiveButton("确认清空") { _, _ ->
+                wipePartition(item)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun wipePartition(item: PartitionItem) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            toast("正在清空 ${item.name}...")
+            val countArg = if (item.sizeBytes >= 4096L) " count=${item.sizeBytes / 4096L}" else ""
+            val cmd = "dd if=/dev/zero of=\"${item.byNamePath}\" bs=4096$countArg 2>&1 && sync"
+            val res = ToolboxKit.execShell(cmd)
+            if (res.success) {
+                PrivilegeManager.appendLog("分区已清空: ${item.name}")
+                toast("已清空 ${item.name}")
+            } else {
+                ToolboxKit.logFeatureError("清空分区(${item.name})", res.output)
+                toast("清空失败，详情见日志")
+            }
+        }
     }
 
     private fun flashPartition(item: PartitionItem, uri: Uri) {

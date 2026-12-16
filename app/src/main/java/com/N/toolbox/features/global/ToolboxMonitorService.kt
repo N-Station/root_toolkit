@@ -13,6 +13,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.features.perf.PerfStatsHolder
@@ -36,13 +37,14 @@ class ToolboxMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var nm: NotificationManager
     private lateinit var cm: ConnectivityManager
+    private lateinit var pm: PowerManager
     private var batteryLoopJob: Job? = null
     private var appMonitorJob: Job? = null
     private var lastVpnActive: Boolean? = null
 
     private var activeRulePkg: String? = null
-    private var savedBrightnessMode: String? = null
-    private var savedLocationMode: String? = null
+    private var didDisableAutoBrightness = false
+    private var didEnableGps = false
     private var modifiedSchedulerForApp = false
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -55,8 +57,10 @@ class ToolboxMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        PrivilegeManager.init(this)
         nm = getSystemService(NotificationManager::class.java)
         cm = getSystemService(ConnectivityManager::class.java)
+        pm = getSystemService(PowerManager::class.java)
         ensureChannel()
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -65,6 +69,7 @@ class ToolboxMonitorService : Service() {
 
         startForeground(NOTIFY_ID, buildNotification(0f, 0f))
         _running.value = true
+        broadcastMonitorState()
 
         val req = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
@@ -82,8 +87,26 @@ class ToolboxMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        _vpnDnsEnabled.value = prefs.getBoolean(KEY_VPN_DNS_ENABLED, false)
-        _silentNotifyEnabled.value = prefs.getBoolean(KEY_SILENT_NOTIFY_ENABLED, true)
+        if (intent?.hasExtra(EXTRA_VPN_DNS_ENABLED) == true) {
+            val enabled = intent.getBooleanExtra(EXTRA_VPN_DNS_ENABLED, false)
+            prefs.edit().putBoolean(KEY_VPN_DNS_ENABLED, enabled).apply()
+            _vpnDnsEnabled.value = enabled
+        } else {
+            _vpnDnsEnabled.value = prefs.getBoolean(KEY_VPN_DNS_ENABLED, false)
+        }
+
+        if (intent?.hasExtra(EXTRA_SILENT_NOTIFY_ENABLED) == true) {
+            val notify = intent.getBooleanExtra(EXTRA_SILENT_NOTIFY_ENABLED, true)
+            prefs.edit().putBoolean(KEY_SILENT_NOTIFY_ENABLED, notify).apply()
+            _silentNotifyEnabled.value = notify
+        } else {
+            _silentNotifyEnabled.value = prefs.getBoolean(KEY_SILENT_NOTIFY_ENABLED, true)
+        }
+
+        intent?.getStringExtra(EXTRA_SAVED_DNS_MODE)?.let { mode ->
+            val host = intent.getStringExtra(EXTRA_SAVED_DNS_HOST) ?: ""
+            prefs.edit().putString(KEY_SAVED_DNS_MODE, mode).putString(KEY_SAVED_DNS_HOST, host).apply()
+        }
 
         when (intent?.action) {
             ACTION_ENABLE_VPN_DNS -> {
@@ -105,9 +128,15 @@ class ToolboxMonitorService : Service() {
                 }
             }
             ACTION_SYNC_APP_RULES -> {
+                intent.getStringExtra(EXTRA_APP_RULES_JSON)?.let { json ->
+                    getSharedPreferences("scheduler_prefs", Context.MODE_PRIVATE)
+                        .edit().putString("app_rules_json", json).apply()
+                }
                 startForegroundAppLoop()
             }
+            ACTION_REQUEST_SYNC -> broadcastMonitorState()
         }
+        broadcastMonitorState()
         return START_STICKY
     }
 
@@ -115,62 +144,108 @@ class ToolboxMonitorService : Service() {
         batteryLoopJob?.cancel()
         batteryLoopJob = scope.launch {
             while (isActive) {
+                if (!pm.isInteractive) {
+                    delay(10_000L)
+                    continue
+                }
                 val (tempC, watts) = ToolboxKit.readBatteryTempAndPower(this@ToolboxMonitorService)
                 _latestTempC.value = tempC
                 _latestPowerW.value = watts
-                PerfStatsHolder.appendBatterySample(tempC, watts)
+                val now = System.currentTimeMillis()
+                PerfStatsHolder.appendBatterySample(tempC, watts, now)
+                sendBroadcast(
+                    Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
+                        .setPackage(packageName)
+                        .putExtra("tempC", tempC)
+                        .putExtra("watts", watts)
+                        .putExtra("ts", now)
+                )
                 if (_silentNotifyEnabled.value) {
                     nm.notify(NOTIFY_ID, buildNotification(tempC, watts))
                 }
-                delay(1000L)
+                delay(2000L)
             }
         }
     }
 
     private fun startForegroundAppLoop() {
         appMonitorJob?.cancel()
-        appMonitorJob = scope.launch {
-            ToolboxKit.observeForegroundApp(1500L).collect { pkg ->
-                val rules = SchedulerEngine.getAppRules(this@ToolboxMonitorService)
-                if (rules.isEmpty()) return@collect
-                if (pkg == null || pkg == packageName) return@collect
+        val initialRules = SchedulerEngine.getAppRules(this)
+        if (initialRules.isEmpty()) return
 
-                val matched = rules.firstOrNull { it.packageName == pkg }
-                if (activeRulePkg != null && activeRulePkg != pkg) {
-                    restoreAfterAppLeave()
+        appMonitorJob = scope.launch {
+            var lastPkg: String? = null
+            while (isActive) {
+                if (!pm.isInteractive) {
+                    delay(5000L)
+                    continue
                 }
-                if (matched != null && activeRulePkg != pkg) {
-                    activeRulePkg = pkg
-                    if (matched.mode != SchedulerMode.DEFAULT) {
-                        SchedulerEngine.applyMode(this@ToolboxMonitorService, matched.mode)
-                        modifiedSchedulerForApp = true
+                val rules = SchedulerEngine.getAppRules(this@ToolboxMonitorService)
+                if (rules.isEmpty()) {
+                    if (activeRulePkg != null) restoreAfterAppLeave()
+                    break
+                }
+                val pkg = ToolboxKit.getForegroundApp()
+                if (pkg != null && pkg != packageName && pkg != lastPkg) {
+                    lastPkg = pkg
+                    val matched = rules.firstOrNull { it.packageName == pkg }
+                    if (activeRulePkg != null && activeRulePkg != pkg) {
+                        restoreAfterAppLeave()
                     }
-                    if (matched.disableAutoBrightness) {
-                        savedBrightnessMode = ToolboxKit.readSystemSetting(this@ToolboxMonitorService, "screen_brightness_mode")
-                        ToolboxKit.putSystemSetting(this@ToolboxMonitorService, "screen_brightness_mode", "0")
-                    }
-                    if (matched.autoEnableGps) {
-                        savedLocationMode = ToolboxKit.readSecureSetting(this@ToolboxMonitorService, "location_mode")
-                        ToolboxKit.putSecureSetting(this@ToolboxMonitorService, "location_mode", "3")
+                    if (matched != null && activeRulePkg != pkg) {
+                        activeRulePkg = pkg
+                        if (matched.mode != SchedulerMode.DEFAULT) {
+                            SchedulerEngine.applyMode(this@ToolboxMonitorService, matched.mode)
+                            modifiedSchedulerForApp = true
+                        }
+                        if (matched.disableAutoBrightness) {
+                            val curBrightness = ToolboxKit.readSystemSetting(
+                                this@ToolboxMonitorService,
+                                "screen_brightness_mode"
+                            )
+                            if (curBrightness == "1") {
+                                didDisableAutoBrightness = true
+                                ToolboxKit.putSystemSetting(
+                                    this@ToolboxMonitorService,
+                                    "screen_brightness_mode",
+                                    "0"
+                                )
+                            }
+                        }
+                        if (matched.autoEnableGps) {
+                            val curLoc = ToolboxKit.readSecureSetting(
+                                this@ToolboxMonitorService,
+                                "location_mode"
+                            )
+                            if (curLoc.isBlank() || curLoc == "0") {
+                                didEnableGps = true
+                                ToolboxKit.putSecureSetting(
+                                    this@ToolboxMonitorService,
+                                    "location_mode",
+                                    "3"
+                                )
+                            }
+                        }
                     }
                 }
+                delay(1500L)
             }
         }
     }
 
     private suspend fun restoreAfterAppLeave() {
-        savedBrightnessMode?.let { prev ->
-            if (prev.isNotBlank()) ToolboxKit.putSystemSetting(this, "screen_brightness_mode", prev)
+        if (didDisableAutoBrightness) {
+            ToolboxKit.putSystemSetting(this, "screen_brightness_mode", "1")
         }
-        savedLocationMode?.let { prev ->
-            if (prev.isNotBlank()) ToolboxKit.putSecureSetting(this, "location_mode", prev)
+        if (didEnableGps) {
+            ToolboxKit.putSecureSetting(this, "location_mode", "0")
         }
         if (modifiedSchedulerForApp) {
             SchedulerEngine.applyMode(this, SchedulerMode.BALANCE)
         }
         activeRulePkg = null
-        savedBrightnessMode = null
-        savedLocationMode = null
+        didDisableAutoBrightness = false
+        didEnableGps = false
         modifiedSchedulerForApp = false
     }
 
@@ -181,6 +256,8 @@ class ToolboxMonitorService : Service() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_VPN_DNS_ENABLED, false)
         _vpnDnsEnabled.value = enabled
+        broadcastMonitorState()
+
         if (!enabled) {
             lastVpnActive = activeVpn
             return
@@ -205,6 +282,19 @@ class ToolboxMonitorService : Service() {
                 PrivilegeManager.appendLog("VPN 断开：已写回私人 DNS ($savedMode)")
             }
         }
+    }
+
+    private fun broadcastMonitorState() {
+        sendBroadcast(
+            Intent(PerfStatsHolder.ACTION_MONITOR_STATE)
+                .setPackage(packageName)
+                .putExtra("running", _running.value)
+                .putExtra("vpnConnected", _vpnConnected.value)
+                .putExtra("vpnDnsEnabled", _vpnDnsEnabled.value)
+                .putExtra("silentNotifyEnabled", _silentNotifyEnabled.value)
+                .putExtra("tempC", _latestTempC.value)
+                .putExtra("powerW", _latestPowerW.value)
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -266,6 +356,7 @@ class ToolboxMonitorService : Service() {
         }
         scope.cancel()
         _running.value = false
+        broadcastMonitorState()
         super.onDestroy()
     }
 
@@ -279,6 +370,14 @@ class ToolboxMonitorService : Service() {
         const val ACTION_SYNC_VPN_DNS = "com.N.toolbox.ACTION_SYNC_VPN_DNS"
         const val ACTION_SYNC_SILENT_NOTIFY = "com.N.toolbox.ACTION_SYNC_SILENT_NOTIFY"
         const val ACTION_SYNC_APP_RULES = "com.N.toolbox.ACTION_SYNC_APP_RULES"
+        const val ACTION_REQUEST_SYNC = "com.N.toolbox.ACTION_REQUEST_SYNC"
+
+        private const val EXTRA_VPN_DNS_ENABLED = "extra_vpn_dns_enabled"
+        private const val EXTRA_SILENT_NOTIFY_ENABLED = "extra_silent_notify_enabled"
+        private const val EXTRA_SAVED_DNS_MODE = "extra_saved_dns_mode"
+        private const val EXTRA_SAVED_DNS_HOST = "extra_saved_dns_host"
+        private const val EXTRA_APP_RULES_JSON = "extra_app_rules_json"
+
         private const val CHANNEL_ID = "toolbox_silent_monitor_ch"
         private const val NOTIFY_ID = 2003
 
@@ -300,6 +399,27 @@ class ToolboxMonitorService : Service() {
         private val _latestPowerW = MutableStateFlow(0f)
         val latestPowerW: StateFlow<Float> = _latestPowerW.asStateFlow()
 
+        fun applyRemoteBattery(tempC: Float, powerW: Float) {
+            _latestTempC.value = tempC
+            _latestPowerW.value = powerW
+        }
+
+        fun applyRemoteState(
+            running: Boolean,
+            vpnConnected: Boolean,
+            vpnDnsEnabled: Boolean,
+            silentNotifyEnabled: Boolean,
+            tempC: Float,
+            powerW: Float
+        ) {
+            _running.value = running
+            _vpnConnected.value = vpnConnected
+            _vpnDnsEnabled.value = vpnDnsEnabled
+            _silentNotifyEnabled.value = silentNotifyEnabled
+            _latestTempC.value = tempC
+            _latestPowerW.value = powerW
+        }
+
         suspend fun captureCurrentPrivateDns(context: Context): Pair<String, String> {
             val mode = ToolboxKit.readGlobalSetting(context, "private_dns_mode").ifBlank { "opportunistic" }
             val host = ToolboxKit.readGlobalSetting(context, "private_dns_specifier")
@@ -312,15 +432,16 @@ class ToolboxMonitorService : Service() {
         }
 
         fun setVpnDnsEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_VPN_DNS_ENABLED, enabled)
-                .apply()
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_VPN_DNS_ENABLED, enabled).apply()
             _vpnDnsEnabled.value = enabled
             val intent = Intent(context, ToolboxMonitorService::class.java).apply {
                 action = if (enabled) ACTION_ENABLE_VPN_DNS else ACTION_SYNC_VPN_DNS
+                putExtra(EXTRA_VPN_DNS_ENABLED, enabled)
+                putExtra(EXTRA_SAVED_DNS_MODE, prefs.getString(KEY_SAVED_DNS_MODE, "opportunistic"))
+                putExtra(EXTRA_SAVED_DNS_HOST, prefs.getString(KEY_SAVED_DNS_HOST, ""))
             }
-            context.startService(intent)
+            context.startForegroundService(intent)
         }
 
         fun setSilentNotifyEnabled(context: Context, enabled: Boolean) {
@@ -331,6 +452,7 @@ class ToolboxMonitorService : Service() {
             _silentNotifyEnabled.value = enabled
             val intent = Intent(context, ToolboxMonitorService::class.java).apply {
                 action = ACTION_SYNC_SILENT_NOTIFY
+                putExtra(EXTRA_SILENT_NOTIFY_ENABLED, enabled)
             }
             if (enabled) {
                 context.startForegroundService(intent)
@@ -340,8 +462,11 @@ class ToolboxMonitorService : Service() {
         }
 
         fun notifyAppRulesChanged(context: Context) {
+            val json = context.getSharedPreferences("scheduler_prefs", Context.MODE_PRIVATE)
+                .getString("app_rules_json", "[]")
             val intent = Intent(context, ToolboxMonitorService::class.java).apply {
                 action = ACTION_SYNC_APP_RULES
+                putExtra(EXTRA_APP_RULES_JSON, json)
             }
             context.startForegroundService(intent)
         }

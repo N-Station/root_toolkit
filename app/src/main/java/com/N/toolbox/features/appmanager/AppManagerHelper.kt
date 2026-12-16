@@ -170,11 +170,19 @@ object AppManagerHelper {
         return PrivilegeManager.exec(cmd)
     }
 
+    /** 完全卸载 (pm uninstall) */
+    suspend fun uninstallAppDirect(pkg: String): ShellResult =
+        PrivilegeManager.exec("pm uninstall $pkg")
+
+    /** User 卸载 (pm uninstall --user 0) */
+    suspend fun uninstallAppUser(pkg: String): ShellResult =
+        PrivilegeManager.exec("pm uninstall --user 0 $pkg")
+
     /** 卸载应用：依次尝试 pm uninstall 与 pm uninstall --user 0 */
     suspend fun uninstallApp(pkg: String): ShellResult {
-        val direct = PrivilegeManager.exec("pm uninstall $pkg")
+        val direct = uninstallAppDirect(pkg)
         if (direct.success) return direct
-        return PrivilegeManager.exec("pm uninstall --user 0 $pkg")
+        return uninstallAppUser(pkg)
     }
 
     /**

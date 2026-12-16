@@ -38,7 +38,8 @@
         <service
             android:name=".features.perf.PerfOverlayService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse"
+            android:process=":bg">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="performance_overlay_and_fps_recorder" />
@@ -47,7 +48,8 @@
         <service
             android:name=".features.global.ToolboxMonitorService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse"
+            android:process=":bg">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="battery_temp_power_monitor_and_vpn_dns" />

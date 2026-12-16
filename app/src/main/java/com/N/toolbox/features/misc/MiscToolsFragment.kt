@@ -3,15 +3,18 @@ package com.N.toolbox.features.misc
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.N.toolbox.R
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentMiscToolsBinding
 import kotlinx.coroutines.launch
@@ -19,6 +22,11 @@ import kotlinx.coroutines.launch
 class MiscToolsFragment : Fragment() {
     private var _binding: FragmentMiscToolsBinding? = null
     private val binding get() = _binding!!
+
+    private var selectedSimSlot = 0 // 0=SIM1, 1=SIM2, 2=双卡
+    private var rawSimIso = ""
+    private var rawNetIso = ""
+    private var rawOpName = ""
 
     private val countryPresets = listOf(
         "🇨🇳 CN",
@@ -53,6 +61,16 @@ class MiscToolsFragment : Fragment() {
             ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, countryPresets)
         )
 
+        binding.toggleSimSlot.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            selectedSimSlot = when (checkedId) {
+                R.id.btnSim2 -> 1
+                R.id.btnSimBoth -> 2
+                else -> 0
+            }
+            refreshTelephonyInputsForSlot()
+        }
+
         loadInitialValues()
 
         binding.btnReadUfs.setOnClickListener { readUfsHealth() }
@@ -70,6 +88,32 @@ class MiscToolsFragment : Fragment() {
 
     private fun cleanProp(raw: String): String =
         raw.split(",").firstOrNull { it.isNotBlank() }?.trim() ?: ""
+
+    private fun readSlotValue(raw: String, slot: Int): String {
+        val parts = raw.split(",").map { it.trim() }
+        return when (slot) {
+            1 -> parts.getOrElse(1) { "" }
+            2 -> parts.firstOrNull { it.isNotBlank() } ?: ""
+            else -> parts.getOrElse(0) { "" }
+        }
+    }
+
+    private fun mergeSlotValue(raw: String, slot: Int, newVal: String): String {
+        if (slot == 2) return "$newVal,$newVal"
+        val parts = raw.split(",").map { it.trim() }.toMutableList()
+        while (parts.size <= slot) parts.add("")
+        parts[slot] = newVal
+        return parts.joinToString(",")
+    }
+
+    private fun refreshTelephonyInputsForSlot() {
+        val simVal = readSlotValue(rawSimIso, selectedSimSlot)
+        val netVal = readSlotValue(rawNetIso, selectedSimSlot)
+        val opVal = readSlotValue(rawOpName, selectedSimSlot)
+        binding.etSimCountry.setText(matchCountryDisplay(simVal), false)
+        binding.etNetCountry.setText(matchCountryDisplay(netVal), false)
+        binding.etOperatorName.setText(opVal)
+    }
 
     private fun matchCountryDisplay(code: String): String {
         val c = code.trim().uppercase()
@@ -91,20 +135,18 @@ class MiscToolsFragment : Fragment() {
             val btMac = cleanProp(ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address"))
             binding.etBtMac.setText(btMac)
 
-            val simIso = cleanProp(ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output)
-            val netIso = cleanProp(ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output)
-            val opName = cleanProp(ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output)
+            rawSimIso = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
+            rawNetIso = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
+            rawOpName = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
 
-            binding.etSimCountry.setText(matchCountryDisplay(simIso), false)
-            binding.etNetCountry.setText(matchCountryDisplay(netIso), false)
-            binding.etOperatorName.setText(opName)
+            refreshTelephonyInputsForSlot()
 
             val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (!prefs.contains(KEY_ORIG_SIM_ISO)) {
                 prefs.edit()
-                    .putString(KEY_ORIG_SIM_ISO, simIso)
-                    .putString(KEY_ORIG_NET_ISO, netIso)
-                    .putString(KEY_ORIG_OP_NAME, opName)
+                    .putString(KEY_ORIG_SIM_ISO, rawSimIso)
+                    .putString(KEY_ORIG_NET_ISO, rawNetIso)
+                    .putString(KEY_ORIG_OP_NAME, rawOpName)
                     .putString(KEY_ORIG_BT_MAC, btMac)
                     .apply()
             }
@@ -186,16 +228,25 @@ class MiscToolsFragment : Fragment() {
                 return@launch
             }
 
-            val display = entries.map { "${it.first}\n密码: ${it.second}" }.toTypedArray()
-            MaterialAlertDialogBuilder(requireContext())
+            val ctx = requireContext()
+            val display = entries.map { "${it.first}\n密码: ${it.second}" }
+            val listView = ListView(ctx).apply {
+                adapter = ArrayAdapter(ctx, android.R.layout.simple_list_item_1, display)
+                divider = ColorDrawable(ctx.getColor(R.color.text_secondary)).apply { alpha = 60 }
+                dividerHeight = 2
+                setPadding(16, 8, 16, 8)
+            }
+            val dialog = MaterialAlertDialogBuilder(ctx)
                 .setTitle("已保存的 Wi-Fi (${entries.size})")
-                .setItems(display) { _, idx ->
-                    val cm = requireContext().getSystemService(ClipboardManager::class.java)
-                    cm.setPrimaryClip(ClipData.newPlainText("wifi_psk", entries[idx].second))
-                    toast("已复制 ${entries[idx].first} 密码")
-                }
+                .setView(listView)
                 .setNegativeButton("关闭", null)
                 .show()
+            listView.setOnItemClickListener { _, _, idx, _ ->
+                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText("wifi_psk", entries[idx].second))
+                toast("已复制 ${entries[idx].first} 密码")
+                dialog.dismiss()
+            }
         }
     }
 
@@ -274,11 +325,18 @@ class MiscToolsFragment : Fragment() {
         val opName = binding.etOperatorName.text.toString().trim()
         viewLifecycleOwner.lifecycleScope.launch {
             val cmds = buildList {
-                if (simIso.isNotEmpty()) add("setprop gsm.sim.operator.iso-country \"$simIso\"")
-                if (netIso.isNotEmpty()) add("setprop gsm.operator.iso-country \"$netIso\"")
+                if (simIso.isNotEmpty()) {
+                    rawSimIso = mergeSlotValue(rawSimIso, selectedSimSlot, simIso)
+                    add("setprop gsm.sim.operator.iso-country \"$rawSimIso\"")
+                }
+                if (netIso.isNotEmpty()) {
+                    rawNetIso = mergeSlotValue(rawNetIso, selectedSimSlot, netIso)
+                    add("setprop gsm.operator.iso-country \"$rawNetIso\"")
+                }
                 if (opName.isNotEmpty()) {
-                    add("setprop gsm.operator.alpha \"$opName\"")
-                    add("setprop gsm.sim.operator.alpha \"$opName\"")
+                    rawOpName = mergeSlotValue(rawOpName, selectedSimSlot, opName)
+                    add("setprop gsm.operator.alpha \"$rawOpName\"")
+                    add("setprop gsm.sim.operator.alpha \"$rawOpName\"")
                 }
             }
             if (cmds.isEmpty()) return@launch

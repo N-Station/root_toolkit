@@ -90,9 +90,9 @@ class AppManagerFragment : Fragment() {
 
     private fun showAppActionDialog(app: AppInfoItem) {
         val actions = arrayOf(
-            if (app.isEnabled) "冻结并隐藏图标 (pm disable)" else "解冻并恢复图标 (pm enable)",
+            if (app.isEnabled) "冻结" else "解冻",
             if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)",
-            "卸载应用 (失败时生成系统覆盖移除模块)",
+            "卸载应用",
             "提取 APK 到下载目录",
             "生成系统应用模块 (priv-app)",
             "生成系统应用模块 (system/app)"
@@ -114,17 +114,47 @@ class AppManagerFragment : Fragment() {
     }
 
     private fun confirmAndUninstall(app: AppInfoItem) {
+        val options = arrayOf(
+            "自动模式（按优先级执行）",
+            "User 卸载 (pm uninstall --user 0)",
+            "完全卸载 (pm uninstall)",
+            "模块覆盖移除 (.replace)"
+        )
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("确认卸载 ${app.appName}？")
-            .setMessage("将优先尝试 pm uninstall 与 pm uninstall --user 0；若因系统分区只读失败，将自动生成 Systemless 覆盖移除模块。")
-            .setPositiveButton("卸载") { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val res = AppManagerHelper.uninstallApp(app.packageName)
-                    if (res.success) {
-                        toast("卸载成功")
-                        reloadApps()
-                    } else {
-                        handleUninstallFallback(app, res.output)
+            .setTitle("卸载 ${app.appName}")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> viewLifecycleOwner.lifecycleScope.launch {
+                        val res = AppManagerHelper.uninstallApp(app.packageName)
+                        if (res.success) {
+                            toast("卸载成功")
+                            reloadApps()
+                        } else if (app.isSystem) {
+                            AppManagerHelper.generateForceRemoveModule(requireContext(), app)
+                                .onSuccess { promptFlashIfRoot(it, "已降级生成覆盖移除模块") }
+                                .onFailure { toast("卸载与生成模块均失败: ${it.message}") }
+                        } else {
+                            toast("卸载失败: ${res.output}")
+                        }
+                    }
+                    1 -> viewLifecycleOwner.lifecycleScope.launch {
+                        val res = AppManagerHelper.uninstallAppUser(app.packageName)
+                        toast(if (res.success) "User 卸载成功" else "卸载失败: ${res.output}")
+                        if (res.success) reloadApps()
+                    }
+                    2 -> viewLifecycleOwner.lifecycleScope.launch {
+                        val res = AppManagerHelper.uninstallAppDirect(app.packageName)
+                        if (res.success) {
+                            toast("完全卸载成功")
+                            reloadApps()
+                        } else {
+                            handleUninstallFallback(app, res.output)
+                        }
+                    }
+                    3 -> viewLifecycleOwner.lifecycleScope.launch {
+                        AppManagerHelper.generateForceRemoveModule(requireContext(), app)
+                            .onSuccess { promptFlashIfRoot(it, "覆盖移除模块已生成") }
+                            .onFailure { toast("生成失败: ${it.message}") }
                     }
                 }
             }
