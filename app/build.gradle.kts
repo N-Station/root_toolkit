@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.toolbox.root"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.toolbox.root"
