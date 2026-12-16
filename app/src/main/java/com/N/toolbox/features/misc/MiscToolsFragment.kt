@@ -137,10 +137,8 @@ class MiscToolsFragment : Fragment() {
             val port = ToolboxKit.execShell("getprop service.adb.tcp.port", log = false).output.trim()
             val enabled = port == "5555"
             val ip = if (enabled) {
-                ToolboxKit.execShell(
-                    "ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -n 1",
-                    log = false
-                ).output.trim()
+                val routeOut = ToolboxKit.execShell("ip -4 route get 1.1.1.1 2>/dev/null", log = false).output
+                Regex("src\\s+([0-9.]+)").find(routeOut)?.groupValues?.getOrNull(1).orEmpty()
             } else {
                 ""
             }
