@@ -24,11 +24,67 @@
                 android:orientation="vertical"
                 android:padding="18dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swPerfOverlay"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="静音后台监控"
-                    android:textColor="@color/text_primary"
+                    android:text="开启性能浮窗"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="8dp"
+                    android:alpha="0.12"
+                    android:background="@color/text_secondary" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swShowFps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="帧率 (FPS)" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swShowCpu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="CPU 频率" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swShowGpu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="GPU 频率" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swShowPower"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="充放电功率" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/card_bg"
+            app:cardCornerRadius="22dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swSilentNotify"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="静音通知"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -36,8 +92,7 @@
                     android:id="@+id/tvSilentMonitorStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="温度 -- ℃ · 功率 -- W"
+                    android:layout_marginTop="4dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -58,67 +113,11 @@
                 android:orientation="vertical"
                 android:padding="18dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="性能浮窗开关与显示项"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swPerfOverlay"
+                    android:id="@+id/swVpnDns"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="开启性能浮窗" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swShowFps"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="显示帧率 (FPS)" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swShowCpu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="显示 CPU 频率" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swShowGpu"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="显示 GPU 频率" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swShowPower"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="显示充放电功率 (W，负值表示放电)" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="@color/card_bg"
-            app:cardCornerRadius="22dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="VPN 自动开关私人 DNS"
-                    android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -126,17 +125,9 @@
                     android:id="@+id/tvVpnDnsStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="VPN 连接前将先读取并保存系统当前私人 DNS 状态，关闭或断开后自动恢复"
+                    android:layout_marginTop="4dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swVpnDns"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="启用 VPN 自动关闭/恢复私人 DNS" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

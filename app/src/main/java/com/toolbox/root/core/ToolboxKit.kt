@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.BatteryManager
-import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +31,10 @@ object ToolboxKit {
     /** 自我授予运行时/受保护权限（需 Shizuku 或 Root） */
     suspend fun grantSelfPermission(context: Context, permission: String): Boolean {
         if (PrivilegeManager.state.value.mode.level < PrivilegeMode.SHIZUKU.level) return false
-        val res = execShell("pm grant ${context.packageName} $permission")
-        return res.success
+        return execShell("pm grant ${context.packageName} $permission").success
     }
 
-    /** 检查并自动授予悬浮窗权限；若无特权或自动授权失败，才跳转系统设置 */
+    /** 检查并自动授予悬浮窗权限；失败时跳转系统设置 */
     suspend fun ensureOverlayPermission(context: Context): Boolean {
         if (Settings.canDrawOverlays(context)) return true
         if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
@@ -74,7 +72,58 @@ object ToolboxKit {
         return false
     }
 
-    /** 获取当前前台应用包名（优先使用 Root/Shizuku 解析 dumpsys activity） */
+    /** 读取 Settings.Global（API 失败时回退特权 shell） */
+    suspend fun readGlobalSetting(context: Context, key: String): String {
+        val direct = try {
+            Settings.Global.getString(context.contentResolver, key)
+        } catch (_: Exception) {
+            null
+        }
+        if (!direct.isNullOrBlank() && direct != "null") return direct.trim()
+        val res = execShell("settings get global $key", log = false)
+        val out = res.output.trim()
+        return if (res.success && out.isNotBlank() && out != "null") out else ""
+    }
+
+    /** 读取 Settings.System（API 失败时回退特权 shell） */
+    suspend fun readSystemSetting(context: Context, key: String): String {
+        val direct = try {
+            Settings.System.getString(context.contentResolver, key)
+        } catch (_: Exception) {
+            null
+        }
+        if (!direct.isNullOrBlank() && direct != "null") return direct.trim()
+        val res = execShell("settings get system $key", log = false)
+        val out = res.output.trim()
+        return if (res.success && out.isNotBlank() && out != "null") out else ""
+    }
+
+    /** 读取 Settings.Secure（API 失败时回退特权 shell） */
+    suspend fun readSecureSetting(context: Context, key: String): String {
+        val direct = try {
+            Settings.Secure.getString(context.contentResolver, key)
+        } catch (_: Exception) {
+            null
+        }
+        if (!direct.isNullOrBlank() && direct != "null") return direct.trim()
+        val res = execShell("settings get secure $key", log = false)
+        val out = res.output.trim()
+        return if (res.success && out.isNotBlank() && out != "null") out else ""
+    }
+
+    /** 写入 Settings.Global */
+    suspend fun putGlobalSetting(key: String, value: String): Boolean =
+        execShell("settings put global $key $value").success
+
+    /** 写入 Settings.System */
+    suspend fun putSystemSetting(key: String, value: String): Boolean =
+        execShell("settings put system $key $value").success
+
+    /** 写入 Settings.Secure */
+    suspend fun putSecureSetting(key: String, value: String): Boolean =
+        execShell("settings put secure $key $value").success
+
+    /** 获取当前前台应用包名 */
     suspend fun getForegroundApp(): String? = withContext(Dispatchers.IO) {
         if (PrivilegeManager.state.value.mode.level < PrivilegeMode.SHIZUKU.level) return@withContext null
         val cmd = "dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity:' | head -n 1"
@@ -92,7 +141,7 @@ object ToolboxKit {
         }
     }.distinctUntilChanged()
 
-    /** 读取 sysfs 节点（无权限失败时自动回退特权 cat） */
+    /** 读取 sysfs 节点 */
     suspend fun readSysfs(path: String): String? = withContext(Dispatchers.IO) {
         try {
             val f = File(path)
@@ -107,15 +156,10 @@ object ToolboxKit {
     }
 
     /** 写入 sysfs 节点（需 Root） */
-    suspend fun writeSysfs(path: String, value: String): Boolean {
-        val res = execShell("echo '$value' > $path")
-        return res.success
-    }
+    suspend fun writeSysfs(path: String, value: String): Boolean =
+        execShell("echo '$value' > $path").success
 
-    /**
-     * 读取电池温度(℃)与充放电功率(W)
-     * 规范：使用原始数据换算为 W，负数(-)表示放电，正数表示充电
-     */
+    /** 读取电池温度(℃)与充放电功率(W)，负值表示放电 */
     fun readBatteryTempAndPower(context: Context): Pair<Float, Float> {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempC = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
@@ -127,7 +171,6 @@ object ToolboxKit {
         val rawUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3800) ?: 3800
 
-        // 部分设备 current_now 为 mA 而非 uA，做合理量级判断
         val amps = if (abs(rawUa) > 10_000) abs(rawUa) / 1_000_000f else abs(rawUa) / 1_000f
         val wattsAbs = amps * (mv / 1000f)
         val signedWatts = if (isCharging) wattsAbs else -wattsAbs

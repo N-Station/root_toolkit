@@ -5,6 +5,7 @@ import com.toolbox.root.features.appmanager.AppManagerFragment
 import com.toolbox.root.features.global.GlobalSettingsFragment
 import com.toolbox.root.features.network.NetworkToolsFragment
 import com.toolbox.root.features.perf.PerfMonitorFragment
+import com.toolbox.root.features.perf.PowerCurveFragment
 import com.toolbox.root.features.scheduler.SchedulerFragment
 
 data class ToolMenuItem(
@@ -19,38 +20,45 @@ object ToolMenuRegistry {
     val items: List<ToolMenuItem> = listOf(
         ToolMenuItem(
             id = "global_settings",
-            title = "全局开关与性能浮窗",
-            subtitle = "性能浮窗显示项定制 / 静音监控 / VPN 自动开关私人 DNS",
+            title = "全局设置",
+            subtitle = "性能浮窗 / 静音通知 / VPN 私人 DNS",
             requiredMode = PrivilegeMode.NONE,
             creator = { GlobalSettingsFragment() }
         ),
         ToolMenuItem(
             id = "app_manager",
             title = "App 管理",
-            subtitle = "软件列表 / 冻结隐藏 / 卸载与模块覆盖 / APK 提取",
+            subtitle = "列表 / 冻结 / 卸载与模块覆盖 / 提取",
             requiredMode = PrivilegeMode.NONE,
             creator = { AppManagerFragment() }
         ),
         ToolMenuItem(
             id = "network_tools",
-            title = "网络检测服务器设置",
-            subtitle = "NTP 时间服务器 / Captive Portal 网络检测服务器",
+            title = "网络检测服务器",
+            subtitle = "NTP 与网络检测服务器配置",
             requiredMode = PrivilegeMode.ADB,
             creator = { NetworkToolsFragment() }
         ),
         ToolMenuItem(
             id = "scheduler",
             title = "系统调度",
-            subtitle = "自动识别第三方调度模块 (uperf/uperfgt) / 调速器与手动定频",
+            subtitle = "调度模块 / 模式定频 / 分应用规则",
             requiredMode = PrivilegeMode.ROOT,
             creator = { SchedulerFragment() }
         ),
         ToolMenuItem(
             id = "perf_monitor",
-            title = "帧率记录与充放电曲线",
-            subtitle = "紧凑 FPS 浮窗录帧 / 帧率与充放电功率曲线 / CSV 导出",
+            title = "帧率记录",
+            subtitle = "FPS 浮窗 / 帧率曲线 / CSV 导出",
             requiredMode = PrivilegeMode.NONE,
             creator = { PerfMonitorFragment() }
+        ),
+        ToolMenuItem(
+            id = "power_curve",
+            title = "充放电曲线",
+            subtitle = "实时温度功率 / 曲线 / CSV 导出",
+            requiredMode = PrivilegeMode.NONE,
+            creator = { PowerCurveFragment() }
         )
     )
 }

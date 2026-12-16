@@ -27,7 +27,6 @@ class NetworkToolsFragment : Fragment() {
         "https://cp.cloudflare.com/generate_204",
         "https://www.v2ex.com/generate_204",
         "https://connectivitycheck.gstatic.com/generate_204",
-        "https://dns.quad9.net",
         "https://connect.rom.miui.com/generate_204"
     )
 
@@ -54,11 +53,11 @@ class NetworkToolsFragment : Fragment() {
         refreshCurrentSettings()
 
         binding.btnNtpReset.setOnClickListener {
-            runCmd("settings delete global ntp_server", "已恢复系统默认 NTP")
+            runCmd("settings delete global ntp_server", "已恢复默认 NTP")
         }
         binding.btnNtpApply.setOnClickListener {
             val host = binding.etNtpServer.text.toString().trim()
-            if (host.isNotEmpty()) applyNtp(host) else toast("请输入或选择 NTP 服务器地址")
+            if (host.isNotEmpty()) applyNtp(host) else toast("请输入 NTP 地址")
         }
 
         binding.btnCaptiveDisable.setOnClickListener {
@@ -67,7 +66,7 @@ class NetworkToolsFragment : Fragment() {
         binding.btnCaptiveApply.setOnClickListener {
             val httpsUrl = binding.etCaptiveUrl.text.toString().trim()
             if (httpsUrl.isEmpty()) {
-                toast("请输入或选择网络检测地址")
+                toast("请输入检测地址")
                 return@setOnClickListener
             }
             val httpUrl = httpsUrl.replaceFirst("https://", "http://")
@@ -76,7 +75,7 @@ class NetworkToolsFragment : Fragment() {
     }
 
     private fun applyNtp(host: String) {
-        runCmd("settings put global ntp_server $host", "NTP 已设置为 $host")
+        runCmd("settings put global ntp_server $host", "NTP 已设为 $host")
     }
 
     private fun applyCaptive(mode: Int, httpUrl: String, httpsUrl: String) {
@@ -96,10 +95,10 @@ class NetworkToolsFragment : Fragment() {
 
     private fun refreshCurrentSettings() {
         viewLifecycleOwner.lifecycleScope.launch {
-            val ntp = PrivilegeManager.exec("settings get global ntp_server", log = false).output.ifBlank { "系统默认" }
+            val ntp = PrivilegeManager.exec("settings get global ntp_server", log = false).output.ifBlank { "默认" }
             val mode = PrivilegeManager.exec("settings get global captive_portal_mode", log = false).output.ifBlank { "1" }
-            val url = PrivilegeManager.exec("settings get global captive_portal_https_url", log = false).output.ifBlank { "系统默认" }
-            binding.tvNetworkStatus.text = "当前 NTP: $ntp\nCaptive Mode: $mode\n检测地址: $url"
+            val url = PrivilegeManager.exec("settings get global captive_portal_https_url", log = false).output.ifBlank { "默认" }
+            binding.tvNetworkStatus.text = "NTP: $ntp\nMode: $mode\nURL: $url"
         }
     }
 

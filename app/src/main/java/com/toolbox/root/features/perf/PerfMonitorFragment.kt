@@ -11,12 +11,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.toolbox.root.core.ToolboxKit
-import com.toolbox.root.features.appmanager.AppManagerHelper
 import com.toolbox.root.databinding.FragmentPerfMonitorBinding
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class PerfMonitorFragment : Fragment() {
     private var _binding: FragmentPerfMonitorBinding? = null
@@ -36,7 +32,7 @@ class PerfMonitorFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 val granted = ToolboxKit.ensureOverlayPermission(requireContext())
                 if (!granted) {
-                    Toast.makeText(requireContext(), "请在系统设置中允许悬浮窗权限", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "请允许悬浮窗权限", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 if (PerfStatsHolder.overlayRunning.value) {
@@ -61,28 +57,6 @@ class PerfMonitorFragment : Fragment() {
             requireContext().startService(intent)
         }
 
-        binding.btnExportPowerCsv.setOnClickListener {
-            val samples = PerfStatsHolder.powerHistory.value
-            if (samples.isEmpty()) {
-                Toast.makeText(requireContext(), "暂无充放电采样数据", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val fileName = "power_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
-            runCatching {
-                val csv = buildString {
-                    appendLine("index,power_w")
-                    samples.forEachIndexed { i, w -> appendLine("$i,$w") }
-                }
-                AppManagerHelper.saveToDownloads(requireContext(), "RootToolbox/power_logs", fileName, "text/csv") {
-                    it.write(csv.toByteArray())
-                }
-            }.onSuccess {
-                Toast.makeText(requireContext(), "已导出: Download/RootToolbox/power_logs/$fileName", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(requireContext(), "导出失败: ${it.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.overlayRunning.collect { running ->
                 binding.btnToggleOverlay.text = if (running) "关闭浮窗" else "开启浮窗"
@@ -102,18 +76,12 @@ class PerfMonitorFragment : Fragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            PerfStatsHolder.powerHistory.collect { samples ->
-                binding.chartPower.setData(samples, Color.parseColor("#2E7D32"), " W")
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.lastSummary.collect { summary ->
-                binding.tvFpsSummary.text = if (summary == null) {
-                    "点击浮窗或上方按钮开始录帧，CSV 自动保存至 Download/RootToolbox/fps_logs/"
-                } else {
-                    "最近录制: ${summary.fileName} · 采样 ${summary.sampleCount} 点 · " +
-                        "Avg ${"%.1f".format(summary.avgFps)} | 1% Low ${"%.1f".format(summary.low1PercentFps)}"
+                if (summary != null) {
+                    binding.tvRecordSummary.text =
+                        "样本：${summary.sampleCount} · 平均：${"%.1f".format(summary.avgFps)} FPS\n" +
+                        "最低：${"%.1f".format(summary.minFps)} · 1% Low：${"%.1f".format(summary.low1PercentFps)}\n" +
+                        "CSV：Download/RootToolbox/fps_logs/${summary.fileName}"
                 }
             }
         }
