@@ -16,13 +16,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.N.toolbox.R
 import com.N.toolbox.core.BatterySnapshot
 import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentBatteryCenterBinding
 import com.N.toolbox.features.appmanager.AppManagerHelper
 import com.N.toolbox.features.perf.PerfStatsHolder
+import com.N.toolbox.ui.SpringMotion
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +40,7 @@ class BatteryCenterFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var currentTab = 0
-    private var curveWindowMs = 0L // 0 = live PerfStatsHolder; >0 = stored samples
+    private var curveWindowMs = 0L
     private var appWindowMs = 24L * 3600_000L
     private var latestSnap: BatterySnapshot? = null
     private var latestStore: BatterySessionStore.StoreSnapshot? = null
@@ -64,6 +64,7 @@ class BatteryCenterFragment : Fragment() {
         setupAppsControls()
 
         viewLifecycleOwner.lifecycleScope.launch {
+            ToolboxKit.refreshBatteryCapacityWithRoot()
             refreshAllData()
             while (isActive) {
                 delay(3000L)
@@ -73,6 +74,7 @@ class BatteryCenterFragment : Fragment() {
                 latestSnap = snap
                 if (currentTab == 0) {
                     renderOverviewLive(snap)
+                    updateTempRangeWithLive(snap)
                 } else if (currentTab == 2 && curveWindowMs == 0L) {
                     renderCurves()
                 }
@@ -92,22 +94,18 @@ class BatteryCenterFragment : Fragment() {
     }
 
     private fun setupTabs() {
-        binding.toggleBatteryTabs.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            currentTab = when (checkedId) {
-                R.id.btnTabOverview -> 0
-                R.id.btnTabHistory -> 1
-                R.id.btnTabCurves -> 2
-                R.id.btnTabApps -> 3
-                R.id.btnTabBrief -> 4
-                else -> 0
+        binding.batteryTabs.setTabs(listOf("总览", "历史", "曲线", "应用", "简报"), 0) { idx ->
+            currentTab = idx
+            val sections = listOf(
+                binding.sectionOverview,
+                binding.sectionHistory,
+                binding.sectionCurves,
+                binding.sectionApps,
+                binding.sectionBrief
+            )
+            sections.forEachIndexed { i, v ->
+                if (i == idx) SpringMotion.revealSection(v) else v.visibility = View.GONE
             }
-            binding.sectionOverview.visibility = if (currentTab == 0) View.VISIBLE else View.GONE
-            binding.sectionHistory.visibility = if (currentTab == 1) View.VISIBLE else View.GONE
-            binding.sectionCurves.visibility = if (currentTab == 2) View.VISIBLE else View.GONE
-            binding.sectionApps.visibility = if (currentTab == 3) View.VISIBLE else View.GONE
-            binding.sectionBrief.visibility = if (currentTab == 4) View.VISIBLE else View.GONE
-
             viewLifecycleOwner.lifecycleScope.launch {
                 refreshAllData()
             }
@@ -123,6 +121,7 @@ class BatteryCenterFragment : Fragment() {
             BatterySessionStore.setTempAlertEnabled(requireContext(), checked)
         }
 
+        SpringMotion.attachPressBounce(binding.btnTempThreshold, 0.94f)
         binding.btnTempThreshold.setOnClickListener {
             val presets = arrayOf("38 ℃", "40 ℃", "42 ℃", "45 ℃")
             val values = floatArrayOf(38f, 40f, 42f, 45f)
@@ -142,26 +141,35 @@ class BatteryCenterFragment : Fragment() {
     }
 
     private fun setupCurvesControls() {
-        binding.toggleCurveWindow.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            curveWindowMs = when (checkedId) {
-                R.id.btnWin1h -> 3600_000L
-                R.id.btnWin6h -> 6L * 3600_000L
-                R.id.btnWin24h -> 24L * 3600_000L
+        binding.curveWindowTabs.setTabs(listOf("实时", "1时", "6时", "24时"), 0) { idx ->
+            curveWindowMs = when (idx) {
+                1 -> 3600_000L
+                2 -> 6L * 3600_000L
+                3 -> 24L * 3600_000L
                 else -> 0L
             }
             renderCurves()
         }
 
+        SpringMotion.attachPressBounce(binding.btnExportBatteryCsv, 0.94f)
         binding.btnExportBatteryCsv.setOnClickListener {
             exportCsv()
         }
     }
 
     private fun setupAppsControls() {
-        binding.toggleAppWindow.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            appWindowMs = if (checkedId == R.id.btnAppWin7d) 7L * 24L * 3600_000L else 24L * 3600_000L
+        SpringMotion.attachPressBounce(binding.btnOpenSystemBattery, 0.96f)
+        binding.btnOpenSystemBattery.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+            }.onFailure {
+                runCatching { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }
+                    .onFailure { Toast.makeText(requireContext(), "无法打开系统电池用量页", Toast.LENGTH_SHORT).show() }
+            }
+        }
+
+        binding.appWindowTabs.setTabs(listOf("近 24 小时", "近 7 天"), 0) { idx ->
+            appWindowMs = if (idx == 1) 7L * 24L * 3600_000L else 24L * 3600_000L
             viewLifecycleOwner.lifecycleScope.launch { renderApps() }
         }
 
@@ -210,7 +218,6 @@ class BatteryCenterFragment : Fragment() {
         binding.tvLivePowerVolt.text = String.format(Locale.US, "%.2f W · %d mV", snap.powerW, snap.voltageMv)
         binding.tvLiveTemp.text = String.format(Locale.US, "%.1f ℃", snap.tempC)
 
-        // Remaining time estimate
         val capMah = snap.chargeFullMah.takeIf { it > 500f }
             ?: snap.designCapacityMah.takeIf { it > 500f }
             ?: 5000f
@@ -232,10 +239,21 @@ class BatteryCenterFragment : Fragment() {
         }
     }
 
+    private fun updateTempRangeWithLive(snap: BatterySnapshot) {
+        val samples = latestStore?.samples.orEmpty()
+        if (samples.isNotEmpty()) {
+            val minT = minOf(samples.minOf { it.tempC }, snap.tempC)
+            val maxT = maxOf(samples.maxOf { it.tempC }, snap.tempC)
+            binding.tvLiveTempRange.text = String.format(Locale.US, "24h 最低 %.1f℃ · 最高 %.1f℃", minT, maxT)
+        } else {
+            binding.tvLiveTempRange.text = String.format(Locale.US, "当前 %.1f℃", snap.tempC)
+        }
+    }
+
     private fun renderOverview(snap: BatterySnapshot, store: BatterySessionStore.StoreSnapshot) {
         renderOverviewLive(snap)
+        updateTempRangeWithLive(snap)
 
-        // 24h level curve & temp min/max
         val samples = store.samples
         if (samples.size >= 2) {
             val levels = samples.map { it.level.toFloat() }
@@ -243,13 +261,9 @@ class BatteryCenterFragment : Fragment() {
             val accent = ThemeManager.resolveColor(
                 requireContext(),
                 androidx.appcompat.R.attr.colorPrimary,
-                0xFF4DABF7.toInt()
+                0xFFADC6FF.toInt()
             )
             binding.chartOverviewLevel.setData(levels, accent, "%", times, minSpan = 10f, smooth = true)
-
-            val minT = samples.minOf { it.tempC }
-            val maxT = samples.maxOf { it.tempC }
-            binding.tvLiveTempRange.text = String.format(Locale.US, "24h 最低 %.1f℃ · 最高 %.1f℃", minT, maxT)
 
             var plusPct = 0
             var minusPct = 0
@@ -259,11 +273,9 @@ class BatteryCenterFragment : Fragment() {
             }
             binding.tvOverview24hDelta.text = "24h 消耗 -${minusPct}% · 充入 +${plusPct}%"
         } else {
-            binding.tvLiveTempRange.text = String.format(Locale.US, "当前 %.1f℃", snap.tempC)
             binding.tvOverview24hDelta.text = "24h 采样累计中"
         }
 
-        // Health card
         val estFromSessions = store.sessions
             .filter { it.estimatedCapacityMah > 1000 }
             .take(5)
@@ -292,7 +304,6 @@ class BatteryCenterFragment : Fragment() {
         val designText = if (designMah > 0) "$designMah mAh" else "--"
         binding.tvHealthDetail.text = "满充 $fullText / 设计 $designText · 循环 $cycleText"
 
-        // Current Session
         val active = store.activeSession
         if (active != null) {
             val durMs = (System.currentTimeMillis() - active.startTs).coerceAtLeast(1000L)
@@ -345,19 +356,7 @@ class BatteryCenterFragment : Fragment() {
         val container = binding.containerSessionList
         container.removeAllViews()
         if (store.sessions.isEmpty()) {
-            val empty = TextView(requireContext()).apply {
-                text = "暂无充放电会话记录（插拔充电器后自动归档）"
-                setTextColor(
-                    ThemeManager.resolveColor(
-                        context,
-                        com.google.android.material.R.attr.colorOnSurfaceVariant,
-                        Color.GRAY
-                    )
-                )
-                textSize = 13f
-                setPadding(8, 24, 8, 24)
-            }
-            container.addView(empty)
+            addSimpleHint(container, "暂无充放电会话记录（插拔充电器后自动归档）")
             return
         }
 
@@ -380,7 +379,7 @@ class BatteryCenterFragment : Fragment() {
 
         store.sessions.take(25).forEach { s ->
             val card = MaterialCardView(requireContext()).apply {
-                radius = 20f * dp
+                radius = 22f * dp
                 cardElevation = 0f
                 strokeWidth = 0
                 setCardBackgroundColor(surfaceCard)
@@ -456,7 +455,7 @@ class BatteryCenterFragment : Fragment() {
         val cColor = ThemeManager.resolveColor(
             requireContext(),
             androidx.appcompat.R.attr.colorPrimary,
-            0xFF4DABF7.toInt()
+            0xFFADC6FF.toInt()
         )
         val tColor = 0xFFE5534B.toInt()
 
@@ -495,7 +494,7 @@ class BatteryCenterFragment : Fragment() {
         container.removeAllViews()
 
         if (!granted) {
-            addSimpleHint(container, "需要“使用情况访问权限”以统计前台应用耗电")
+            addSimpleHint(container, "需要“使用情况访问权限”以统计前台应用耗电，或直接点击上方打开系统电池用量页")
             return
         }
         if (items.isEmpty()) {
@@ -523,7 +522,7 @@ class BatteryCenterFragment : Fragment() {
 
         items.forEach { item ->
             val card = MaterialCardView(requireContext()).apply {
-                radius = 20f * dp
+                radius = 22f * dp
                 cardElevation = 0f
                 strokeWidth = 0
                 setCardBackgroundColor(surfaceCard)
@@ -627,7 +626,6 @@ class BatteryCenterFragment : Fragment() {
             normalCount
         )
 
-        // Score & Endurance estimation
         val capMah = snap.chargeFullMah.takeIf { it > 500f }
             ?: snap.designCapacityMah.takeIf { it > 500f }
             ?: 5000f
@@ -657,7 +655,6 @@ class BatteryCenterFragment : Fragment() {
         if (snap.healthPercent in 1..84) score -= (85 - snap.healthPercent).coerceAtMost(25)
         binding.tvBriefScore.text = "${score.coerceIn(40, 100)} / 100"
 
-        // 7x24 Heatmap
         binding.hourlyHeatmapView.setRows(
             daily7.map { d ->
                 val shortLabel = if (d.dateKey.length >= 10) d.dateKey.substring(5) else d.dateKey

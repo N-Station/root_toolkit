@@ -2,9 +2,9 @@ package com.N.toolbox.features.power
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import com.N.toolbox.core.ToolboxKit
+import com.N.toolbox.features.appmanager.AppManagerHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,7 +19,7 @@ data class AppPowerUsageItem(
 )
 
 /**
- * 基于 UsageStatsManager + 实测总放电 mAh 的轻量级应用耗电估算器
+ * 复用全局 AppManagerHelper 应用名与图标解析的轻量级前台耗电统计器
  */
 object AppPowerHelper {
     suspend fun loadAppUsage(
@@ -42,11 +42,15 @@ object AppPowerHelper {
         val activeList = stats.values
             .filter { it.totalTimeInForeground >= 10_000L && it.packageName != context.packageName }
             .sortedByDescending { it.totalTimeInForeground }
-            .take(25)
+            .take(15)
+
+        if (activeList.isEmpty()) return@withContext (true to emptyList())
+
+        // 复用全局 AppManagerHelper 准确获取应用名与源 APK 路径（兼容隐藏/高权限应用）
+        val appIndex = AppManagerHelper.loadApps(context).associateBy { it.packageName }
 
         val totalFgMs = activeList.sumOf { it.totalTimeInForeground }.coerceAtLeast(1L)
         val capMah = batteryCapacityMah.takeIf { it > 1000f } ?: 5000f
-        // Fallback estimate when fresh install has little recorded discharge yet (~320mA avg active draw)
         val effectiveTotalMah = if (totalDischargedMah >= 20f) {
             totalDischargedMah
         } else {
@@ -61,12 +65,20 @@ object AppPowerHelper {
             val pctOfCap = (estMah / capMah) * 100f
             val pctPerHour = (pctOfCap / fgHours).coerceIn(0.1f, 99.9f)
 
-            val (label, icon) = try {
-                val ai = pm.getApplicationInfo(u.packageName, 0)
-                pm.getApplicationLabel(ai).toString() to pm.getApplicationIcon(ai)
-            } catch (_: PackageManager.NameNotFoundException) {
-                u.packageName to null
-            }
+            val globalApp = appIndex[u.packageName]
+            val label = globalApp?.appName ?: runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(u.packageName, 0)).toString()
+            }.getOrDefault(u.packageName)
+
+            val icon = runCatching { pm.getApplicationIcon(u.packageName) }.getOrNull()
+                ?: globalApp?.sourceDir?.takeIf { it.isNotBlank() }?.let { apkPath ->
+                    runCatching {
+                        pm.getPackageArchiveInfo(apkPath, 0)?.applicationInfo?.apply {
+                            sourceDir = apkPath
+                            publicSourceDir = apkPath
+                        }?.loadIcon(pm)
+                    }.getOrNull()
+                }
 
             AppPowerUsageItem(
                 packageName = u.packageName,

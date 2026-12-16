@@ -53,9 +53,10 @@ class ToolboxFragment : Fragment() {
         private val onClick: (ToolMenuItem) -> Unit
     ) : RecyclerView.Adapter<MenuAdapter.VH>() {
 
-        private var currentLevel: Int = 0
+        private var currentLevel: Int = -1
 
         fun updatePrivilegeLevel(level: Int) {
+            if (currentLevel == level) return
             currentLevel = level
             notifyDataSetChanged()
         }
@@ -63,6 +64,7 @@ class ToolboxFragment : Fragment() {
         class VH(val b: ItemToolMenuBinding) : RecyclerView.ViewHolder(b.root) {
             init {
                 ThemeManager.styleTextView(b.tvTitle)
+                SpringMotion.attachPressBounce(b.root, 0.97f)
             }
         }
 

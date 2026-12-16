@@ -1,9 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RootToolbox" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimary">#1A5CB8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D8E2FF</item>
+        <item name="colorOnPrimaryContainer">#001A41</item>
+        <item name="colorSecondaryContainer">#DBE2F9</item>
+        <item name="colorOnSecondaryContainer">#141B2C</item>
         <item name="android:colorBackground">?attr/colorSurface</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
+        <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolbox.Large</item>
+    </style>
+
+    <style name="ShapeAppearance.RootToolbox.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+
+    <style name="ShapeAppearance.RootToolbox.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22dp</item>
+    </style>
+
+    <style name="ShapeAppearance.RootToolbox.Large" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+
+    <style name="Widget.RootToolbox.Button" parent="Widget.Material3.Button">
+        <item name="cornerRadius">20dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -36,46 +66,67 @@
         <item name="boxCornerRadiusBottomEnd">16dp</item>
     </style>
 
-    <!-- 7-color MD3E custom palette overlays (used when Dynamic Color is off) -->
+    <!-- 7-color MD3E Light Monet tonal palette overlays (used when Dynamic Color is off) -->
     <style name="ThemeOverlay.RootToolbox.Blue" parent="">
-        <item name="colorPrimary">#0B57D0</item>
-        <item name="colorSecondaryContainer">#D3E3FD</item>
-        <item name="colorOnSecondaryContainer">#041E49</item>
+        <item name="colorPrimary">#1A5CB8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D8E2FF</item>
+        <item name="colorOnPrimaryContainer">#001A41</item>
+        <item name="colorSecondaryContainer">#DBE2F9</item>
+        <item name="colorOnSecondaryContainer">#141B2C</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Indigo" parent="">
-        <item name="colorPrimary">#5B5CE6</item>
-        <item name="colorSecondaryContainer">#E0E0FF</item>
-        <item name="colorOnSecondaryContainer">#120F5E</item>
+        <item name="colorPrimary">#4E54B5</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#E1E0FF</item>
+        <item name="colorOnPrimaryContainer">#080764</item>
+        <item name="colorSecondaryContainer">#E2E0F9</item>
+        <item name="colorOnSecondaryContainer">#1A1A2C</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Teal" parent="">
         <item name="colorPrimary">#006A6A</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#9CF1F0</item>
+        <item name="colorOnPrimaryContainer">#002020</item>
         <item name="colorSecondaryContainer">#CCE8E7</item>
-        <item name="colorOnSecondaryContainer">#002020</item>
+        <item name="colorOnSecondaryContainer">#051F1F</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Green" parent="">
-        <item name="colorPrimary">#146C2E</item>
-        <item name="colorSecondaryContainer">#C4EED0</item>
-        <item name="colorOnSecondaryContainer">#072711</item>
+        <item name="colorPrimary">#2E6B3E</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#B1F2BA</item>
+        <item name="colorOnPrimaryContainer">#00210A</item>
+        <item name="colorSecondaryContainer">#D3E8D4</item>
+        <item name="colorOnSecondaryContainer">#0E1F12</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Amber" parent="">
-        <item name="colorPrimary">#9C4F00</item>
-        <item name="colorSecondaryContainer">#FFDCC2</item>
-        <item name="colorOnSecondaryContainer">#331600</item>
+        <item name="colorPrimary">#8A5016</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFDCC0</item>
+        <item name="colorOnPrimaryContainer">#2E1500</item>
+        <item name="colorSecondaryContainer">#F7DEC9</item>
+        <item name="colorOnSecondaryContainer">#27180B</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Coral" parent="">
-        <item name="colorPrimary">#B3261E</item>
-        <item name="colorSecondaryContainer">#FFDAD6</item>
-        <item name="colorOnSecondaryContainer">#410002</item>
+        <item name="colorPrimary">#9B423D</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFDAD6</item>
+        <item name="colorOnPrimaryContainer">#410002</item>
+        <item name="colorSecondaryContainer">#F5DDDA</item>
+        <item name="colorOnSecondaryContainer">#2C1513</item>
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Rose" parent="">
-        <item name="colorPrimary">#984061</item>
-        <item name="colorSecondaryContainer">#FFD9E2</item>
-        <item name="colorOnSecondaryContainer">#3E001D</item>
+        <item name="colorPrimary">#8C4662</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFD9E4</item>
+        <item name="colorOnPrimaryContainer">#3A061E</item>
+        <item name="colorSecondaryContainer">#F1DCE2</item>
+        <item name="colorOnSecondaryContainer">#29161D</item>
     </style>
 </resources>

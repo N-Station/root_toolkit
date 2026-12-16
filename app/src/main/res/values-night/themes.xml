@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RootToolbox" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#ADC6FF</item>
+        <item name="colorOnPrimary">#002E69</item>
+        <item name="colorPrimaryContainer">#004494</item>
+        <item name="colorOnPrimaryContainer">#D8E2FF</item>
+        <item name="colorSecondaryContainer">#3E4759</item>
+        <item name="colorOnSecondaryContainer">#DBE2F9</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
+        <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolbox.Large</item>
+    </style>
+
+    <!-- 7-color MD3E Dark Monet tonal palette overlays (pastel T80 primary + muted T30 containers) -->
+    <style name="ThemeOverlay.RootToolbox.Blue" parent="">
+        <item name="colorPrimary">#ADC6FF</item>
+        <item name="colorOnPrimary">#002E69</item>
+        <item name="colorPrimaryContainer">#1F4680</item>
+        <item name="colorOnPrimaryContainer">#D8E2FF</item>
+        <item name="colorSecondaryContainer">#3A4458</item>
+        <item name="colorOnSecondaryContainer">#DBE2F9</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Indigo" parent="">
+        <item name="colorPrimary">#C1C1FF</item>
+        <item name="colorOnPrimary">#202578</item>
+        <item name="colorPrimaryContainer">#373D90</item>
+        <item name="colorOnPrimaryContainer">#E1E0FF</item>
+        <item name="colorSecondaryContainer">#44445B</item>
+        <item name="colorOnSecondaryContainer">#E2E0F9</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Teal" parent="">
+        <item name="colorPrimary">#80D5D4</item>
+        <item name="colorOnPrimary">#003737</item>
+        <item name="colorPrimaryContainer">#004F4F</item>
+        <item name="colorOnPrimaryContainer">#9CF1F0</item>
+        <item name="colorSecondaryContainer">#324B4B</item>
+        <item name="colorOnSecondaryContainer">#CCE8E7</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Green" parent="">
+        <item name="colorPrimary">#96D5A0</item>
+        <item name="colorOnPrimary">#003915</item>
+        <item name="colorPrimaryContainer">#145228</item>
+        <item name="colorOnPrimaryContainer">#B1F2BA</item>
+        <item name="colorSecondaryContainer">#394B3B</item>
+        <item name="colorOnSecondaryContainer">#D3E8D4</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Amber" parent="">
+        <item name="colorPrimary">#FFB87A</item>
+        <item name="colorOnPrimary">#4B2700</item>
+        <item name="colorPrimaryContainer">#6B3A00</item>
+        <item name="colorOnPrimaryContainer">#FFDCC0</item>
+        <item name="colorSecondaryContainer">#564333</item>
+        <item name="colorOnSecondaryContainer">#F7DEC9</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Coral" parent="">
+        <item name="colorPrimary">#FFB4AC</item>
+        <item name="colorOnPrimary">#5E1614</item>
+        <item name="colorPrimaryContainer">#7D2C28</item>
+        <item name="colorOnPrimaryContainer">#FFDAD6</item>
+        <item name="colorSecondaryContainer">#5C3F3C</item>
+        <item name="colorOnSecondaryContainer">#F5DDDA</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Rose" parent="">
+        <item name="colorPrimary">#FFB0CA</item>
+        <item name="colorOnPrimary">#551833</item>
+        <item name="colorPrimaryContainer">#712F4A</item>
+        <item name="colorOnPrimaryContainer">#FFD9E4</item>
+        <item name="colorSecondaryContainer">#594048</item>
+        <item name="colorOnSecondaryContainer">#F1DCE2</item>
+    </style>
+</resources>

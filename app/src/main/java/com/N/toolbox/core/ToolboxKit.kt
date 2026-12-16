@@ -335,6 +335,10 @@ object ToolboxKit {
 
     @Volatile
     private var cachedDesignCapacityUah: Long = -1L
+    @Volatile
+    private var cachedChargeFullUah: Long = -1L
+    @Volatile
+    private var capacityRootProbed: Boolean = false
 
     private fun readSysfsLongDirect(vararg paths: String): Long {
         for (p in paths) {
@@ -403,17 +407,22 @@ object ToolboxKit {
                 readSysfsLongDirect("/sys/class/power_supply/battery/charge_counter")
             )
         }
-        val chargeFull = normalizeCapacityUah(
+        val directFull = normalizeCapacityUah(
             readSysfsLongDirect(
                 "/sys/class/power_supply/battery/charge_full",
-                "/sys/class/power_supply/bms/charge_full"
+                "/sys/class/power_supply/maxfg/charge_full",
+                "/sys/class/power_supply/bms/charge_full",
+                "/sys/class/power_supply/fg/charge_full"
             )
         )
-        if (cachedDesignCapacityUah < 0L) {
+        val chargeFull = if (directFull > 0L) directFull else cachedChargeFullUah.coerceAtLeast(0L)
+        if (cachedDesignCapacityUah <= 0L) {
             var design = normalizeCapacityUah(
                 readSysfsLongDirect(
                     "/sys/class/power_supply/battery/charge_full_design",
-                    "/sys/class/power_supply/bms/charge_full_design"
+                    "/sys/class/power_supply/maxfg/charge_full_design",
+                    "/sys/class/power_supply/bms/charge_full_design",
+                    "/sys/class/power_supply/fg/charge_full_design"
                 )
             )
             if (design <= 0L) {
@@ -468,6 +477,38 @@ object ToolboxKit {
     fun readBatteryTempAndPower(context: Context): Pair<Float, Float> {
         val snap = readBatterySnapshot(context)
         return snap.tempC to snap.powerW
+    }
+
+    /** 通过特权 Shell 一次性探测满充/设计容量（适配 Pixel maxfg 等 SELinux 限制节点，结果缓存零卡顿） */
+    suspend fun refreshBatteryCapacityWithRoot() = withContext(Dispatchers.IO) {
+        if (capacityRootProbed && cachedChargeFullUah > 0L && cachedDesignCapacityUah > 0L) return@withContext
+        if (PrivilegeManager.state.value.mode.level < PrivilegeMode.SHIZUKU.level) return@withContext
+        capacityRootProbed = true
+        val cmd = """
+            for d in battery maxfg bms fg; do
+              [ -f "/sys/class/power_supply/${'$'}d/charge_full" ] && echo "FULL:${'$'}(cat /sys/class/power_supply/${'$'}d/charge_full 2>/dev/null)"
+              [ -f "/sys/class/power_supply/${'$'}d/charge_full_design" ] && echo "DESIGN:${'$'}(cat /sys/class/power_supply/${'$'}d/charge_full_design 2>/dev/null)"
+            done
+        """.trimIndent()
+        val res = execShell(cmd, log = false)
+        if (res.success) {
+            res.output.lines().forEach { raw ->
+                val line = raw.trim()
+                if (line.startsWith("FULL:") && cachedChargeFullUah <= 0L) {
+                    val v = normalizeCapacityUah(line.removePrefix("FULL:").trim().toLongOrNull() ?: 0L)
+                    if (v > 500_000L) cachedChargeFullUah = v
+                } else if (line.startsWith("DESIGN:") && cachedDesignCapacityUah <= 0L) {
+                    val v = normalizeCapacityUah(line.removePrefix("DESIGN:").trim().toLongOrNull() ?: 0L)
+                    if (v > 500_000L) cachedDesignCapacityUah = v
+                }
+            }
+        }
+        if (cachedDesignCapacityUah <= 0L) {
+            val ds = execShell("dumpsys batterystats | grep -m1 'Capacity:'", log = false)
+            Regex("Capacity:\\s*([0-9]+)").find(ds.output)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { cap ->
+                if (cap > 500L) cachedDesignCapacityUah = cap * 1000L
+            }
+        }
     }
 
     /** 读取系统深度睡眠时长与总运行时间（毫秒，零轮询开销） */

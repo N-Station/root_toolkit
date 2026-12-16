@@ -13,66 +13,11 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- 5-Tab MD3E Segmented Switcher -->
-        <HorizontalScrollView
+        <!-- Centered Full-Width MD3E Segmented Pill Tabs with Spring Sliding Indicator -->
+        <com.N.toolbox.ui.SegmentedPillTabView
+            android:id="@+id/batteryTabs"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:scrollbars="none">
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/toggleBatteryTabs"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:checkedButton="@id/btnTabOverview"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTabOverview"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:minWidth="64dp"
-                    android:text="总览"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTabHistory"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:minWidth="64dp"
-                    android:text="历史"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTabCurves"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:minWidth="64dp"
-                    android:text="曲线"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTabApps"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:minWidth="64dp"
-                    android:text="应用"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTabBrief"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:minWidth="64dp"
-                    android:text="简报"
-                    android:textSize="13sp" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-        </HorizontalScrollView>
+            android:layout_height="wrap_content" />
 
         <!-- ==================== TAB 0: 总览 ==================== -->
         <LinearLayout
@@ -265,7 +210,8 @@
                             android:layout_height="36dp"
                             android:minWidth="72dp"
                             android:text="40 ℃"
-                            android:textSize="12sp" />
+                            android:textSize="12sp"
+                            app:cornerRadius="18dp" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -465,65 +411,22 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggleCurveWindow"
+                <com.N.toolbox.ui.SegmentedPillTabView
+                    android:id="@+id/curveWindowTabs"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    app:checkedButton="@id/btnWinLive"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnWinLive"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="实时"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnWin1h"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="1时"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnWin6h"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="6时"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnWin24h"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="24时"
-                        android:textSize="12sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:layout_weight="1" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnExportBatteryCsv"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="40dp"
                     android:layout_marginStart="8dp"
-                    android:minWidth="68dp"
+                    android:minWidth="74dp"
                     android:text="导出CSV"
-                    android:textSize="12sp" />
+                    android:textSize="12sp"
+                    app:cornerRadius="20dp" />
             </LinearLayout>
 
             <!-- Power Curve -->
@@ -659,50 +562,39 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- Direct Shortcut to Android Native Battery Usage Page -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenSystemBattery"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:text="打开系统原生电池用量统计"
+                android:textSize="13.5sp"
+                app:cornerRadius="23dp" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggleAppWindow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:checkedButton="@id/btnAppWin24h"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAppWin24h"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:text="近 24 小时"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAppWin7d"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:text="近 7 天"
-                        android:textSize="12sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <View
+                <com.N.toolbox.ui.SegmentedPillTabView
+                    android:id="@+id/appWindowTabs"
                     android:layout_width="0dp"
-                    android:layout_height="1dp"
+                    android:layout_height="wrap_content"
                     android:layout_weight="1" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnGrantUsage"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:text="授予使用统计权限"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:text="授予统计权限"
                     android:textSize="12sp"
-                    android:visibility="gone" />
+                    android:visibility="gone"
+                    app:cornerRadius="20dp" />
             </LinearLayout>
 
             <LinearLayout
