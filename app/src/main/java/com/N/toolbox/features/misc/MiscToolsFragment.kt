@@ -32,6 +32,7 @@ class MiscToolsFragment : Fragment() {
     private var rawNetIso = ""
     private var rawOpName = ""
     private var suppressKeepScreenOnListener = false
+    private var suppressWirelessAdbListener = false
 
     private val countryPresets = listOf(
         "🇨🇳 CN",
@@ -90,11 +91,17 @@ class MiscToolsFragment : Fragment() {
             if (suppressKeepScreenOnListener) return@setOnCheckedChangeListener
             toggleKeepScreenOn(isChecked)
         }
+
+        binding.swWirelessAdb.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressWirelessAdbListener) return@setOnCheckedChangeListener
+            toggleWirelessAdb(isChecked)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshKeepScreenOnState()
+        refreshWirelessAdbState()
     }
 
     private fun refreshKeepScreenOnState() {
@@ -122,6 +129,47 @@ class MiscToolsFragment : Fragment() {
             if (!ok) {
                 toast("设置失败，详情见日志")
             }
+        }
+    }
+
+    private fun refreshWirelessAdbState() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val port = ToolboxKit.execShell("getprop service.adb.tcp.port", log = false).output.trim()
+            val enabled = port == "5555"
+            val ip = if (enabled) {
+                ToolboxKit.execShell(
+                    "ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -n 1",
+                    log = false
+                ).output.trim()
+            } else {
+                ""
+            }
+            suppressWirelessAdbListener = true
+            binding.swWirelessAdb.isChecked = enabled
+            suppressWirelessAdbListener = false
+            binding.tvWirelessAdbStatus.text = when {
+                enabled && ip.isNotBlank() -> "已开启 · $ip:5555"
+                enabled -> "已开启 · 端口 5555"
+                else -> "已关闭"
+            }
+        }
+    }
+
+    private fun toggleWirelessAdb(enable: Boolean) {
+        binding.swWirelessAdb.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            val cmd = if (enable) {
+                "settings put global adb_enabled 1 && setprop service.adb.tcp.port 5555 && stop adbd && start adbd"
+            } else {
+                "setprop service.adb.tcp.port -1 && stop adbd && start adbd"
+            }
+            val res = ToolboxKit.execShell(cmd)
+            if (!res.success) {
+                ToolboxKit.logFeatureError("无线ADB调试", res.output)
+                toast("操作失败，详情见日志")
+            }
+            refreshWirelessAdbState()
+            binding.swWirelessAdb.isEnabled = true
         }
     }
 
