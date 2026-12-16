@@ -51,7 +51,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "perf_monitor",
             title = "帧率记录",
-            subtitle = "FPS 浮窗 / 帧率曲线 / CSV 导出",
+            subtitle = "刷新率浮窗 / 曲线 / CSV 导出",
             requiredMode = PrivilegeMode.NONE,
             creator = { PerfMonitorFragment() }
         ),
@@ -72,7 +72,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "misc_tools",
             title = "杂项",
-            subtitle = "Wi-Fi 密码 / UFS 寿命 / MAC / 运营商地区",
+            subtitle = "Wi-Fi 密码 / UFS 寿命 / MAC / 运营商地区 / 禁用自动熄屏",
             requiredMode = PrivilegeMode.ROOT,
             creator = { MiscToolsFragment() }
         )
