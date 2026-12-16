@@ -26,6 +26,8 @@ class MiscToolsFragment : Fragment() {
     private var selectedSimSlot = 0 // 0=SIM1, 1=SIM2
     private var sim1Active = true
     private var sim2Active = false
+    private var simSlotCount = 2
+    private var activeSimSlots: Set<Int> = setOf(0)
     private var rawSimIso = ""
     private var rawNetIso = ""
     private var rawOpName = ""
@@ -89,7 +91,11 @@ class MiscToolsFragment : Fragment() {
 
     private fun isSimStateActive(state: String?): Boolean {
         val s = state?.trim()?.uppercase() ?: return false
-        return s.isNotEmpty() && s != "ABSENT" && s != "UNKNOWN"
+        return s.isNotEmpty() &&
+            s != "ABSENT" &&
+            s != "UNKNOWN" &&
+            s != "NOT_READY" &&
+            s != "CARD_IO_ERROR"
     }
 
     private fun readSlotValue(raw: String, slot: Int): String {
@@ -102,11 +108,30 @@ class MiscToolsFragment : Fragment() {
         return parts.getOrElse(slot) { "" }
     }
 
-    private fun mergeSlotValue(raw: String, slot: Int, newVal: String): String {
-        if (!sim2Active && slot == 0 && !raw.contains(",")) {
-            return newVal
+    /**
+     * 将单值属性对齐到真实卡槽：例如 gsm.sim.state=NOT_READY,LOADED 且
+     * gsm.operator.alpha=Rakuten 时，Rakuten 属于卡槽 2，而不是卡槽 1。
+     */
+    private fun normalizeSlotValue(raw: String, slotCount: Int, activeSlots: Set<Int>): String {
+        val parts = raw.trim().split(",").map { it.trim() }
+        val size = maxOf(2, slotCount, parts.size)
+        val slots = MutableList(size) { "" }
+        if (parts.size == 1) {
+            val value = parts[0]
+            if (value.isNotEmpty()) {
+                val target = activeSlots.singleOrNull()?.takeIf { it in 0 until size } ?: 0
+                slots[target] = value
+            }
+        } else {
+            parts.forEachIndexed { index, value ->
+                if (index < size) slots[index] = value
+            }
         }
-        val parts = raw.split(",").map { it.trim() }.toMutableList()
+        return slots.joinToString(",")
+    }
+
+    private fun mergeSlotValue(raw: String, slot: Int, newVal: String): String {
+        val parts = raw.trim().split(",").map { it.trim() }.toMutableList()
         while (parts.size <= slot) parts.add("")
         parts[slot] = newVal
         return parts.joinToString(",")
@@ -142,18 +167,31 @@ class MiscToolsFragment : Fragment() {
             binding.etBtMac.setText(btMac)
 
             val simStateRaw = ToolboxKit.execShell("getprop gsm.sim.state", log = false).output.trim()
-            rawSimIso = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
-            rawNetIso = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
-            rawOpName = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
+            val isoRaw = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
+            val netIsoRaw = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
+            val opNameRaw = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
 
-            val states = simStateRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            if (states.isNotEmpty()) {
-                sim1Active = isSimStateActive(states.getOrNull(0))
-                sim2Active = states.size > 1 && isSimStateActive(states.getOrNull(1))
-            } else {
-                sim1Active = readSlotValue(rawSimIso, 0).isNotEmpty() || readSlotValue(rawOpName, 0).isNotEmpty()
-                sim2Active = readSlotValue(rawSimIso, 1).isNotEmpty() || readSlotValue(rawOpName, 1).isNotEmpty()
-            }
+            // 保留空占位，避免 NOT_READY,LOADED 被错误压缩后错位到卡槽 1/2
+            val states = if (simStateRaw.isEmpty()) emptyList() else simStateRaw.split(",").map { it.trim() }
+            simSlotCount = maxOf(
+                2, states.size,
+                isoRaw.split(",").size, netIsoRaw.split(",").size, opNameRaw.split(",").size
+            )
+            activeSimSlots = states.indices
+                .filter { isSimStateActive(states[it]) }
+                .toSet()
+                .ifEmpty {
+                    buildSet {
+                        if (readSlotValue(isoRaw, 0).isNotEmpty() || readSlotValue(opNameRaw, 0).isNotEmpty()) add(0)
+                        if (readSlotValue(isoRaw, 1).isNotEmpty() || readSlotValue(opNameRaw, 1).isNotEmpty()) add(1)
+                    }.ifEmpty { setOf(0) }
+                }
+
+            sim1Active = activeSimSlots.contains(0)
+            sim2Active = activeSimSlots.contains(1)
+            rawSimIso = normalizeSlotValue(isoRaw, simSlotCount, activeSimSlots)
+            rawNetIso = normalizeSlotValue(netIsoRaw, simSlotCount, activeSimSlots)
+            rawOpName = normalizeSlotValue(opNameRaw, simSlotCount, activeSimSlots)
 
             binding.btnSim1.isEnabled = sim1Active || (!sim1Active && !sim2Active)
             binding.btnSim2.isEnabled = sim2Active
@@ -378,9 +416,15 @@ class MiscToolsFragment : Fragment() {
 
     private fun resetTelephonyProps() {
         val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val simIso = prefs.getString(KEY_ORIG_SIM_ISO, "") ?: ""
-        val netIso = prefs.getString(KEY_ORIG_NET_ISO, "") ?: ""
-        val opName = prefs.getString(KEY_ORIG_OP_NAME, "") ?: ""
+        val simIso = normalizeSlotValue(
+            prefs.getString(KEY_ORIG_SIM_ISO, "") ?: "", simSlotCount, activeSimSlots
+        )
+        val netIso = normalizeSlotValue(
+            prefs.getString(KEY_ORIG_NET_ISO, "") ?: "", simSlotCount, activeSimSlots
+        )
+        val opName = normalizeSlotValue(
+            prefs.getString(KEY_ORIG_OP_NAME, "") ?: "", simSlotCount, activeSimSlots
+        )
         viewLifecycleOwner.lifecycleScope.launch {
             val cmd = "setprop gsm.sim.operator.iso-country \"$simIso\" && " +
                 "setprop gsm.operator.iso-country \"$netIso\" && " +

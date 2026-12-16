@@ -8,11 +8,11 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
-import android.view.Choreographer
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -47,22 +47,6 @@ class PerfOverlayService : Service() {
     private val fpsSamples = mutableListOf<Float>()
     private val csvRows = mutableListOf<String>()
 
-    private var lastSfFlips: Long = -1L
-    private var lastSfTimeNs: Long = 0L
-    private var lastTargetLayer: String? = null
-    private var lastLayerPresentNs: Long = 0L
-
-    private var choreoFrames = 0
-    private var lastChoreoTimeMs = 0L
-    private var choreoActive = false
-    private val frameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!choreoActive) return
-            choreoFrames++
-            Choreographer.getInstance().postFrameCallback(this)
-        }
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -74,7 +58,6 @@ class PerfOverlayService : Service() {
         PerfStatsHolder.setOverlayRunning(true)
         broadcastOverlayState()
         setupOverlay()
-        startChoreographerFallback()
         startSamplingLoop()
     }
 
@@ -98,12 +81,6 @@ class PerfOverlayService : Service() {
         return START_STICKY
     }
 
-    private fun startChoreographerFallback() {
-        choreoActive = true
-        lastChoreoTimeMs = SystemClock.elapsedRealtime()
-        Choreographer.getInstance().postFrameCallback(frameCallback)
-    }
-
     private fun setupOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val bg = GradientDrawable().apply {
@@ -116,7 +93,7 @@ class PerfOverlayService : Service() {
             setTextColor(Color.WHITE)
             textSize = 11f
             setPadding(20, 10, 20, 10)
-            text = "FPS --"
+            text = "刷新率 --"
         }
 
         val params = WindowManager.LayoutParams(
@@ -179,7 +156,7 @@ class PerfOverlayService : Service() {
                 val onlyFps = fpsOnlyMode
 
                 val metrics = withContext(Dispatchers.IO) {
-                    val fpsVal = if (onlyFps || cfg.showFps || rec) readRealtimeFps(rec) else 0f
+                    val fpsVal = if (onlyFps || cfg.showFps || rec) readScreenRefreshRate() else 0f
                     val cpuVal = if (!onlyFps && cfg.showCpu) readCpu0Mhz() else 0
                     val gpuVal = if (!onlyFps && cfg.showGpu) ToolboxKit.readGpuFreqMhz() else 0
                     val (tempC, powerW) = if (!onlyFps && cfg.showPower) {
@@ -192,12 +169,12 @@ class PerfOverlayService : Service() {
 
                 val lines = if (onlyFps) {
                     val prefix = if (rec) "● " else ""
-                    listOf("${prefix}FPS ${"%.1f".format(metrics.fps)}")
+                    listOf("${prefix}刷新率 ${"%.0f".format(metrics.fps)}Hz")
                 } else {
                     buildList {
                         if (cfg.showFps || (!cfg.showCpu && !cfg.showGpu && !cfg.showPower)) {
                             val prefix = if (rec) "● " else ""
-                            add("${prefix}FPS ${"%.1f".format(metrics.fps)}")
+                            add("${prefix}刷新率 ${"%.0f".format(metrics.fps)}Hz")
                         }
                         if (cfg.showCpu) add("CPU ${metrics.cpuMhz}MHz")
                         if (cfg.showGpu) add("GPU ${metrics.gpuMhz}MHz")
@@ -216,117 +193,58 @@ class PerfOverlayService : Service() {
                     csvRows.add("$ts,${"%.1f".format(metrics.fps)},${metrics.cpuMhz},${metrics.gpuMhz},${metrics.tempC},${metrics.powerW}")
                 }
 
-                delay(1000L)
+                delay(if (onlyFps && !rec) 500L else 1000L)
             }
         }
     }
 
-    private suspend fun readRealtimeFps(recordingForeground: Boolean): Float {
-        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            // 仅在点击录制后抓取前台应用/游戏主渲染图层的实际呈现帧差值（对齐系统开发者选项）
-            if (recordingForeground) {
-                val fgPkg = ToolboxKit.getForegroundApp()
-                if (!fgPkg.isNullOrBlank() && fgPkg != packageName) {
-                    val layersRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --list | grep -F '$fgPkg'", log = false)
-                    if (layersRes.success && layersRes.output.isNotBlank()) {
-                        val candidates = layersRes.output.lines()
-                            .map { it.trim() }
-                            .filter {
-                                it.isNotEmpty() &&
-                                    !it.contains("Background for") &&
-                                    !it.contains("Bounds for") &&
-                                    !it.contains("DimLayer") &&
-                                    !it.contains("Splash Screen")
-                            }
-                        val targetLayer = candidates.firstOrNull { it.contains("SurfaceView") }
-                            ?: candidates.firstOrNull { it.contains("BLAST") }
-                            ?: candidates.lastOrNull()
-                        if (!targetLayer.isNullOrBlank()) {
-                            if (targetLayer != lastTargetLayer) {
-                                lastTargetLayer = targetLayer
-                                lastLayerPresentNs = 0L
-                            }
-                            val latRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --latency '$targetLayer'", log = false)
-                            if (latRes.success && latRes.output.isNotBlank()) {
-                                val validTimes = latRes.output.lines().drop(1).mapNotNull { line ->
-                                    val cols = line.trim().split(Regex("\\s+"))
-                                    if (cols.size >= 2) {
-                                        val presentNs = cols[1].toLongOrNull() ?: 0L
-                                        if (presentNs > 0L && presentNs != Long.MAX_VALUE) presentNs else null
-                                    } else {
-                                        null
-                                    }
-                                }.sorted()
-                                if (validTimes.isNotEmpty()) {
-                                    val newestNs = validTimes.last()
-                                    val prevNs = lastLayerPresentNs
-                                    if (prevNs <= 0L) {
-                                        lastLayerPresentNs = newestNs
-                                    } else {
-                                        val newFrames = validTimes.count { it > prevNs }
-                                        if (newFrames == 0) {
-                                            return 0f
-                                        }
-                                        val dtSec = (newestNs - prevNs) / 1_000_000_000f
-                                        lastLayerPresentNs = newestNs
-                                        if (dtSec > 0.05f) {
-                                            return newFrames / dtSec
-                                        }
-                                    }
-                                }
-                            }
-                        }
+    /**
+     * 读取屏幕实际刷新率（与开发者选项“显示刷新率”一致），单位 Hz。
+     *
+     * Display.getRefreshRate() 返回的是应用渲染帧率，静态界面下会被固定为 60；
+     * 开发者选项浮窗显示的是 SurfaceFlinger 的物理刷新率（可变刷新率下会降到 1Hz、
+     * 滑动时升到 120Hz）。这里优先读取 SurfaceFlinger 的 VRR 统计值，失败时回退到
+     * Display API。
+     */
+    @Suppress("DEPRECATION")
+    private suspend fun readScreenRefreshRate(): Float {
+        if (PrivilegeManager.state.value.mode != PrivilegeMode.NONE) {
+            val res = PrivilegeManager.exec(
+                "dumpsys SurfaceFlinger | grep -m1 'Physical Refresh Rate'",
+                log = false
+            )
+            if (res.success) {
+                Regex("Physical Refresh Rate\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)")
+                    .find(res.output)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toFloatOrNull()
+                    ?.let { hz ->
+                        if (hz in 1f..1000f) return hz
                     }
-                }
-            } else {
-                lastTargetLayer = null
-                lastLayerPresentNs = 0L
-            }
-
-            // 未录制时（或切换图层首帧）：使用 SurfaceFlinger 1013 全局帧计数差值
-            val sfRes = PrivilegeManager.exec("service call SurfaceFlinger 1013", log = false)
-            if (sfRes.success && sfRes.output.contains("Parcel(")) {
-                val hexWords = Regex("\\b([0-9a-fA-F]{8})\\b")
-                    .findAll(sfRes.output)
-                    .map { it.groupValues[1] }
-                    .toList()
-                val rawHex = if (hexWords.size >= 2 && hexWords[0] == "00000000") hexWords[1] else hexWords.firstOrNull()
-                val flips = rawHex?.toLongOrNull(16)
-                if (flips != null && flips > 0L) {
-                    val nowNs = SystemClock.elapsedRealtimeNanos()
-                    val prevFlips = lastSfFlips
-                    val prevTimeNs = lastSfTimeNs
-                    lastSfFlips = flips
-                    lastSfTimeNs = nowNs
-                    if (prevFlips >= 0L && nowNs > prevTimeNs) {
-                        val deltaFlips = (flips - prevFlips).coerceAtLeast(0L)
-                        val dtSec = (nowNs - prevTimeNs) / 1_000_000_000f
-                        if (dtSec > 0.05f) return (deltaFlips / dtSec).coerceAtLeast(0f)
-                    }
-                    return 0f
-                }
             }
         }
 
-        // 内核实测节点回退
-        val drmPaths = listOf(
-            "/sys/class/drm/sde-crtc-0/measured_fps",
-            "/sys/class/graphics/fb0/measured_fps"
-        )
-        for (p in drmPaths) {
-            val raw = ToolboxKit.readSysfs(p) ?: continue
-            Regex("([0-9]+\\.?[0-9]*)").find(raw)?.groupValues?.get(1)?.toFloatOrNull()?.let {
-                if (it >= 0f) return it
-            }
+        val display = try {
+            getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        } catch (_: Exception) {
+            null
         }
-
-        // Choreographer 帧数差值回退
-        val now = SystemClock.elapsedRealtime()
-        val dtSec = ((now - lastChoreoTimeMs) / 1000f).coerceAtLeast(0.1f)
-        val frames = choreoFrames
-        choreoFrames = 0
-        lastChoreoTimeMs = now
-        return (frames / dtSec).coerceAtLeast(0f)
+        val currentRate = try {
+            display?.refreshRate ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+        val modeRate = try {
+            display?.mode?.refreshRate ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+        return when {
+            currentRate in 1f..1000f -> currentRate
+            modeRate in 1f..1000f -> modeRate
+            else -> 0f
+        }
     }
 
     private fun toggleRecording() {
@@ -334,9 +252,7 @@ class PerfOverlayService : Service() {
         if (!currentlyRecording) {
             fpsSamples.clear()
             csvRows.clear()
-            csvRows.add("time,fps,cpu0_mhz,gpu_mhz,temp_c,power_w")
-            lastTargetLayer = null
-            lastLayerPresentNs = 0L
+            csvRows.add("time,refresh_rate_hz,cpu0_mhz,gpu_mhz,temp_c,power_w")
             PerfStatsHolder.setRecording(true)
             broadcastOverlayState()
         } else {
@@ -386,7 +302,7 @@ class PerfOverlayService : Service() {
                     .putExtra("low1PercentFps", low1)
                     .putExtra("samples", samples.toFloatArray())
             )
-            PrivilegeManager.appendLog("帧率录制已保存: $fileName (Avg ${"%.1f".format(avg)} FPS)")
+            PrivilegeManager.appendLog("刷新率记录已保存: $fileName (Avg ${"%.1f".format(avg)} Hz)")
         }
     }
 
@@ -423,8 +339,6 @@ class PerfOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        choreoActive = false
-        Choreographer.getInstance().removeFrameCallback(frameCallback)
         loopJob?.cancel()
         scope.cancel()
         tvOverlay?.let {
