@@ -15,7 +15,7 @@ app/src/main/java/com/N/toolbox/
 │   ├── appmanager/           # 高权限 App 读取、pm disable 冻结、卸载与 .replace 模块生成
 │   ├── global/               # GlobalSettingsFragment & ToolboxMonitorService
 │   ├── network/              # NTP & 网络检测服务器下拉菜单配置
-│   ├── perf/                 # PerfOverlayService (SurfaceFlinger 1013 实时 FPS) / PowerCurveFragment / SimpleLineChartView
+│   ├── perf/                 # PerfOverlayService (SurfaceFlinger 实时 FPS) / PowerCurveFragment / SimpleLineChartView
 │   └── scheduler/            # SchedulerEngine & SchedulerFragment (模块联动 / 手动定频 / 分应用规则)
 └── ui/                       # MainActivity / AuthActivity / ToolboxFragment / HomeFragment / LogsFragment
 ```
@@ -38,14 +38,14 @@ app/src/main/java/com/N/toolbox/
 
 ## 3. GitHub Actions 环境变量与签名配置
 
-Workflow（`.github/workflows/build.yml`）仅在 **手动触发 (`workflow_dispatch`)** 或 **发布新 Release (`release`)** 时运行。请在仓库 `Settings -> Secrets and variables -> Actions` 配置以下 Secrets（对应环境变量）：
+Workflow（`.github/workflows/build.yml`）仅在 **手动触发 (`workflow_dispatch`)** 或 **发布新 Release (`release`)** 时运行，仅编译 Release APK；非 Release 触发时仅在 Actions 页面展示产物，不自动发布。
+
+请在仓库 `Settings -> Secrets and variables -> Actions` 配置以下 Secrets：
 
 | Secret / 环境变量名 | 必填 | 说明 |
 |---|---|---|
-| `KEYSTORE_BASE64` | 签名必填 | 固定 `.jks`/`.keystore` 文件经 Base64 编码后的单行字符串 |
+| `KEYSTORE_BASE64` | 签名必填 | 固定 `.keystore`/`.jks` 文件经 Base64 编码后的单行字符串 |
 | `KEYSTORE_PASSWORD` | 签名必填 | Keystore 仓库密码 |
 | `KEY_ALIAS` | 签名必填 | 密钥别名（Alias） |
-| `KEY_PASSWORD` | 签名必填 | 密钥密码 |
-| `RELEASE_TOKEN` | 可选 | 拥有 `contents: write` 权限的 PAT；不配置时默认使用 `github.token`（需确保仓库 Actions Workflow 权限为 Read and write） |
-
-本地环境变量（构建脚本读取）：`KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
+| `KEY_PASSWORD` | 可选 | 密钥密码；未设置或为空时自动回退使用 `KEYSTORE_PASSWORD` |
+| `RELEASE_TOKEN` | 可选 | 拥有 `contents: write` 权限的 PAT；不配置时默认使用 `github.token` |

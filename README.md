@@ -1,28 +1,47 @@
-# RootToolbox
+# RootToolbox (`com.N.toolbox`)
 
-面向 Android 17（`targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，零臃肿依赖、极速冷启动。
+面向 Android 17（`targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，支持全局预见返回。
 
 ## 核心功能
 
-- **独立授权中心（`AuthActivity`）**：支持 **Root**（Magisk / KernelSU / APatch）、**Shizuku**（Binder/UserService）、**ADB**（一键复制/执行 `pm grant` 与 `appops` 命令）三级权限自适应与热刷新。
-- **全局开关与静音监控（`GlobalSettingsFragment` + `ToolboxMonitorService`）**：
-  - 启动即开启 `IMPORTANCE_LOW` 静音通知，实时显示当前电池温度（℃）与充放电功率（`W`，负值 `-` 表示放电）。
-  - **性能浮窗显示定制**：独立开关控制 CPU 频率、GPU 频率、FPS、充放电功率的浮窗显示。
-  - **VPN 自动开关私人 DNS**：VPN 连接前自动读取并保存系统原 `private_dns_mode` 与 `private_dns_specifier`，断开后自动恢复。
+- **独立授权中心（`AuthActivity`）**：支持 **Root**（Magisk / KernelSU / APatch）、**Shizuku**（Binder/UserService）、**ADB** 三级权限自适应与热刷新。
+- **全局设置与静音监控（`GlobalSettingsFragment` + `ToolboxMonitorService`）**：
+  - 静音通知开关及实时温度/功率状态显示。
+  - **性能浮窗显示定制**：独立开关控制 FPS、CPU 频率、GPU 频率、充放电功率。
+  - **VPN 自动开关私人 DNS**：开启开关时立即读取并记录系统当前 `private_dns_mode` 与 `private_dns_specifier`，VPN 断开后自动写回。
 - **App 管理（`AppManagerFragment`）**：
   - 优先按最高可用权限（`ROOT` → `SHIZUKU/ADB UID 2000` → `PackageManager` API）读取应用列表。
-  - 冻结默认使用 `pm disable-user --user 0`（隐藏桌面图标），支持解冻、暂停、APK/APKS 提取。
-  - 支持卸载应用；当 `/system` 为只读（RO）且常规卸载不可用时，自动生成 Systemless 覆盖移除模块（`.replace`）并支持 Root 一键刷入。
-- **网络检测服务器设置（`NetworkToolsFragment`）**：
-  - 采用可编辑下拉菜单，默认使用全球可访问的非中国大陆自由/无日志服务器（Cloudflare、Pool NTP、Google、V2EX、Quad9），并保留可选小米源。
+  - 冻结使用 `pm disable-user --user 0` 隐藏桌面图标；支持卸载，当 `/system` 为只读（RO）且常规卸载不可用时自动生成 `.replace` Systemless 覆盖移除模块。
+- **网络检测服务器（`NetworkToolsFragment`）**：
+  - 采用可编辑下拉菜单，默认使用 Cloudflare、Pool NTP、Google、V2EX 等全球自由服务器，并保留可选小米源。
 - **系统调度（`SchedulerFragment`）**：
-  - 自动扫描并联动第三方调度模块（`uperf`、`uperfgt`、`/data/powercfg.sh`、`fas-rs` 等），支持省电/均衡/性能/极速四档切换与 **手动模式**（按 CPU 集群与 GPU 节点设置频率与调速器）。
-- **帧率记录与充放电曲线（`PerfMonitorFragment` + `PerfOverlayService`）**：
-  - 默认浮窗为紧凑 FPS 胶囊，点击即可开始/停止录帧，自动绘制帧率曲线与充放电功率曲线，并支持导出 CSV 到 `Download/RootToolbox/`。
+  - 自动联动 `uperf` / `uperfgt` / `/data/powercfg.sh` 等模块；无模块时默认关闭内置调度，开启后可配置各模式频率限制与手动定频。
+  - 支持分应用调度与场景规则（调度模式、自动关闭自动亮度、自动开启 GPS）。
+- **帧率记录 & 充放电曲线（`PerfMonitorFragment` / `PowerCurveFragment`）**：
+  - 紧凑 FPS 浮窗通过 `SurfaceFlinger 1013` / `--latency` 采集真实实时帧率，支持录帧与 CSV 导出。
+  - 独立充放电曲线页面，同步绘制功率/时间与温度/时间同轴曲线并支持 CSV 导出。
 
-## 权限矩阵与菜单分级
+## 手动编译命令
 
-功能菜单不再展示“最低需求”文本，当当前权限不足时自动置灰并禁用点击：
-- **无需特权**：全局开关与性能浮窗、App 列表读取与提取、帧率/充放电曲线查看
-- **ADB（UID 2000 / `WRITE_SECURE_SETTINGS`）**：网络检测服务器设置、VPN 自动开关私人 DNS、自我授权悬浮窗/UsageStats
-- **Root**：系统调度模块联动与手动定频、Systemless 模块刷入、强制卸载系统应用
+需要 **JDK 17**、**Android SDK (`platforms;android-36`, `build-tools;36.0.0`)** 与 **Gradle 8.11.1**：
+
+1. **直接编译未签名 Release APK**（输出在 `app/build/outputs/apk/release/`）：
+   ```bash
+   gradle assembleRelease --no-daemon
+   ```
+
+2. **使用固定签名密钥编译已签名 Release APK**（`KEY_PASSWORD` 未设置时自动使用 `KEYSTORE_PASSWORD`）：
+   ```bash
+   export KEYSTORE_FILE="/path/to/release.keystore"
+   export KEYSTORE_PASSWORD="你的Keystore密码"
+   export KEY_ALIAS="你的密钥别名"
+   # 可选，若生成密钥时未单独设置 keypass 可不填：
+   # export KEY_PASSWORD="你的密钥密码"
+
+   gradle assembleRelease --no-daemon
+   ```
+
+3. **编译 Debug APK**：
+   ```bash
+   gradle assembleDebug --no-daemon
+   ```

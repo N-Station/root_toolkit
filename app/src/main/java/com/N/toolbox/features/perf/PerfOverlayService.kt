@@ -188,15 +188,17 @@ class PerfOverlayService : Service() {
     }
 
     private suspend fun readRealtimeFps(): Float {
-        // 1. 优先通过 SurfaceFlinger 1013 帧计数差值获取真实系统帧率
         if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            val res = PrivilegeManager.exec("service call SurfaceFlinger 1013", log = false)
-            if (res.success) {
-                val hexMatch = Regex("Parcel\\(\\s*([0-9a-fA-F]+)(?:\\s+([0-9a-fA-F]+))?").find(res.output)
-                val hexVal = hexMatch?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
-                    ?: hexMatch?.groupValues?.getOrNull(1)
-                val flips = hexVal?.toLongOrNull(16)
-                if (flips != null) {
+            // 1. SurfaceFlinger 1013 帧计数差值
+            val sfRes = PrivilegeManager.exec("service call SurfaceFlinger 1013", log = false)
+            if (sfRes.success && sfRes.output.contains("Parcel(")) {
+                val hexWords = Regex("\\b([0-9a-fA-F]{8})\\b")
+                    .findAll(sfRes.output)
+                    .map { it.groupValues[1] }
+                    .toList()
+                val rawHex = if (hexWords.size >= 2 && hexWords[0] == "00000000") hexWords[1] else hexWords.firstOrNull()
+                val flips = rawHex?.toLongOrNull(16)
+                if (flips != null && flips > 0L) {
                     val now = SystemClock.elapsedRealtime()
                     val prevFlips = lastSfFlips
                     val prevTime = lastSfTimeMs
@@ -207,12 +209,28 @@ class PerfOverlayService : Service() {
                         val dtSec = (now - prevTime) / 1000f
                         return (deltaFlips / dtSec).coerceIn(0f, 240f)
                     }
-                    return 0f
                 }
+            }
+
+            // 2. dumpsys SurfaceFlinger --latency 过去 1 秒实际呈现帧时间戳统计
+            val latRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --latency", log = false)
+            if (latRes.success && latRes.output.isNotBlank()) {
+                val nowNs = System.nanoTime()
+                val windowNs = 1_000_000_000L
+                val count = latRes.output.lines().drop(1).count { line ->
+                    val cols = line.trim().split(Regex("\\s+"))
+                    if (cols.size >= 2) {
+                        val presentNs = cols[1].toLongOrNull() ?: 0L
+                        presentNs > 0L && presentNs != Long.MAX_VALUE && (nowNs - presentNs) in 0L..windowNs
+                    } else {
+                        false
+                    }
+                }
+                if (count > 0) return count.toFloat().coerceIn(0f, 240f)
             }
         }
 
-        // 2. 尝试读取内核实测节点
+        // 3. 内核实测节点
         val drmPaths = listOf(
             "/sys/class/drm/sde-crtc-0/measured_fps",
             "/sys/class/graphics/fb0/measured_fps"
@@ -224,7 +242,7 @@ class PerfOverlayService : Service() {
             }
         }
 
-        // 3. 回退本地 Choreographer 实时帧数差值
+        // 4. Choreographer 实时帧数差值
         val now = SystemClock.elapsedRealtime()
         val dtSec = ((now - lastChoreoTimeMs) / 1000f).coerceAtLeast(0.1f)
         val frames = choreoFrames

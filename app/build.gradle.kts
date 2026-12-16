@@ -25,10 +25,12 @@ android {
         create("release") {
             val ksPath = System.getenv("KEYSTORE_FILE")
             if (!ksPath.isNullOrBlank() && File(ksPath).exists()) {
+                val storePwd = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                val keyPwd = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: storePwd
                 storeFile = File(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                storePassword = storePwd
                 keyAlias = System.getenv("KEY_ALIAS") ?: ""
-                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+                keyPassword = keyPwd
             }
         }
     }
