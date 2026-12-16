@@ -46,7 +46,7 @@ class SchedulerFragment : Fragment() {
     }
 
     private fun applyPreset(governor: String, extraCmd: String, msg: String) {
-        val cmd = "for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "\$g" ] && echo "$governor" > "\$g" 2>/dev/null || true; done; $extraCmd"
+        val cmd = "for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w \"\$g\" ] && echo \"$governor\" > \"\$g\" 2>/dev/null || true; done; $extraCmd"
         viewLifecycleOwner.lifecycleScope.launch {
             val res = PrivilegeManager.exec(cmd)
             toast(if (res.success) msg else "执行失败: ${res.output}")

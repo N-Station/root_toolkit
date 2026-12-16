@@ -214,7 +214,7 @@ class PerfOverlayService : Service() {
                 val f = File(p)
                 if (f.canRead()) {
                     val raw = f.readText()
-                    Regex("([0-9]+\.?[0-9]*)").find(raw)?.groupValues?.get(1)?.toFloatOrNull()?.let {
+                    Regex("([0-9]+\\.?[0-9]*)").find(raw)?.groupValues?.get(1)?.toFloatOrNull()?.let {
                         if (it > 0f) return it
                     }
                 }
@@ -225,7 +225,7 @@ class PerfOverlayService : Service() {
         // 2. 通过 Root / Shizuku 读取 SurfaceFlinger 或系统刷新率
         if (PrivilegeManager.state.value.mode != PrivilegeMode.NONE) {
             val res = PrivilegeManager.exec("cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null || dumpsys display | grep -m1 'mActiveSfDisplayMode' || true", log = false)
-            Regex("fps[=:\s]+([0-9]+\.?[0-9]*)").find(res.output)?.groupValues?.get(1)?.toFloatOrNull()?.let {
+            Regex("fps[=:\\s]+([0-9]+\\.?[0-9]*)").find(res.output)?.groupValues?.get(1)?.toFloatOrNull()?.let {
                 if (it > 0f) return it
             }
         }
