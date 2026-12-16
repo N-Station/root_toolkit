@@ -10,6 +10,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.N.toolbox.core.PrivilegeManager
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.databinding.ActivityAuthBinding
 import kotlinx.coroutines.launch
 
@@ -19,10 +20,12 @@ class AuthActivity : AppCompatActivity() {
     private val adbScript = "adb shell \"pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS; appops set com.N.toolbox SYSTEM_ALERT_WINDOW allow; appops set com.N.toolbox GET_USAGE_STATS allow\""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applyToActivity(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityAuthBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ThemeManager.applyExpressiveTypography(binding.root)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

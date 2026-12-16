@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Single-color silhouette with negative-space terminal glyph using evenOdd fillType -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M41,32 L57,32 C62.52,32 67,36.48 67,42 L67,40 C72.52,40 77,44.48 77,50 L77,66 C77,71.52 72.52,76 67,76 L51,76 C45.48,76 41,71.52 41,66 L41,68 C35.48,68 31,63.52 31,58 L31,42 C31,36.48 35.48,32 41,32 Z M49.2,50.8 C48.4,50.0 47.1,50.0 46.3,50.8 C45.5,51.6 45.5,52.9 46.3,53.7 L50.6,58.0 L46.3,62.3 C45.5,63.1 45.5,64.4 46.3,65.2 C47.1,66.0 48.4,66.0 49.2,65.2 L55.0,59.4 C55.8,58.6 55.8,57.4 55.0,56.6 Z M58.0,62.0 L67.0,62.0 C68.1,62.0 69.0,62.9 69.0,64.0 C69.0,65.1 68.1,66.0 67.0,66.0 L58.0,66.0 C56.9,66.0 56.0,65.1 56.0,64.0 C56.0,62.9 56.9,62.0 58.0,62.0 Z" />
+</vector>

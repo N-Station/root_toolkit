@@ -7,7 +7,7 @@ import com.N.toolbox.features.misc.MiscToolsFragment
 import com.N.toolbox.features.network.NetworkToolsFragment
 import com.N.toolbox.features.partition.PartitionBackupFragment
 import com.N.toolbox.features.perf.PerfMonitorFragment
-import com.N.toolbox.features.perf.PowerCurveFragment
+import com.N.toolbox.features.power.BatteryCenterFragment
 import com.N.toolbox.features.scheduler.SchedulerFragment
 
 data class ToolMenuItem(
@@ -23,7 +23,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "global_settings",
             title = "全局设置",
-            subtitle = "性能浮窗 / 静音通知 / VPN 私人 DNS",
+            subtitle = "外观主题 / 性能浮窗 / 静音通知 / VPN 私人 DNS",
             requiredMode = PrivilegeMode.NONE,
             creator = { GlobalSettingsFragment() }
         ),
@@ -56,11 +56,11 @@ object ToolMenuRegistry {
             creator = { PerfMonitorFragment() }
         ),
         ToolMenuItem(
-            id = "power_curve",
-            title = "充放电曲线",
-            subtitle = "功率与温度曲线 / CSV 导出",
+            id = "battery_power",
+            title = "电池与功耗",
+            subtitle = "健康 / 充放电历史 / 曲线 / 应用耗电 / 简报",
             requiredMode = PrivilegeMode.NONE,
-            creator = { PowerCurveFragment() }
+            creator = { BatteryCenterFragment() }
         ),
         ToolMenuItem(
             id = "partition_backup",

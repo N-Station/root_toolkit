@@ -8,7 +8,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -39,6 +41,34 @@ import kotlin.math.abs
 /**
  * 全局可复用特权与系统工具函数库
  */
+
+data class BatterySnapshot(
+    val level: Int,
+    val isCharging: Boolean,
+    val isFull: Boolean,
+    val plugged: Int,
+    val tempC: Float,
+    val voltageMv: Int,
+    val currentMa: Float,
+    val powerW: Float,
+    val chargeCounterUah: Long,
+    val chargeFullUah: Long,
+    val designCapacityUah: Long,
+    val cycleCount: Int,
+    val technology: String,
+    val healthCode: Int
+) {
+    val chargeCounterMah: Float get() = if (chargeCounterUah > 0) chargeCounterUah / 1000f else 0f
+    val chargeFullMah: Float get() = if (chargeFullUah > 0) chargeFullUah / 1000f else 0f
+    val designCapacityMah: Float get() = if (designCapacityUah > 0) designCapacityUah / 1000f else 0f
+    val healthPercent: Int
+        get() = if (chargeFullUah > 0 && designCapacityUah > 0) {
+            ((chargeFullUah.toDouble() / designCapacityUah.toDouble()) * 100.0).toInt().coerceIn(1, 100)
+        } else {
+            0
+        }
+}
+
 object ToolboxKit {
 
     /** 统一特权 Shell 执行入口 */
@@ -303,47 +333,162 @@ object ToolboxKit {
     suspend fun writeSysfs(path: String, value: String): Boolean =
         execShell("echo '$value' > $path").success
 
-    /** 读取电池温度(℃)与充放电功率(W)，支持 sysfs 精细温度与瞬时电流 */
-    fun readBatteryTempAndPower(context: Context): Pair<Float, Float> {
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val sysfsTemp = try {
-            val raw = File("/sys/class/power_supply/battery/temp").readText().trim().toFloatOrNull()
-            if (raw != null) {
-                when {
-                    raw > 1000f -> raw / 1000f
-                    raw > 100f -> raw / 10f
-                    else -> raw
+    @Volatile
+    private var cachedDesignCapacityUah: Long = -1L
+
+    private fun readSysfsLongDirect(vararg paths: String): Long {
+        for (p in paths) {
+            try {
+                val f = File(p)
+                if (f.canRead()) {
+                    val v = f.readText().trim().toLongOrNull()
+                    if (v != null && v != 0L) return v
                 }
-            } else {
-                null
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
-            null
         }
-        val tempC = sysfsTemp ?: ((intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f)
+        return 0L
+    }
+
+    private fun normalizeCapacityUah(raw: Long): Long {
+        if (raw <= 0L) return 0L
+        return when {
+            raw > 100_000L -> raw // already uAh (e.g. 5000000)
+            raw in 1000L..25_000L -> raw * 1000L // mAh -> uAh
+            else -> raw
+        }
+    }
+
+    /** 读取完整电池快照（复用 BatteryManager + sysfs 回退，静态参数缓存以降低开销） */
+    fun readBatterySnapshot(context: Context): BatterySnapshot {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)?.takeIf { it > 0 } ?: 100
+        val pct = if (level >= 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 0
 
         val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
             ?: BatteryManager.BATTERY_STATUS_UNKNOWN
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val isCharging = plugged != 0 ||
-            status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+        val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        val isCharging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || isFull
+
+        val sysfsTempRaw = readSysfsLongDirect("/sys/class/power_supply/battery/temp")
+        val tempC = if (sysfsTempRaw > 0L) {
+            when {
+                sysfsTempRaw > 1000L -> sysfsTempRaw / 1000f
+                sysfsTempRaw > 100L -> sysfsTempRaw / 10f
+                else -> sysfsTempRaw.toFloat()
+            }
+        } else {
+            (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        }
 
         val bm = context.getSystemService(BatteryManager::class.java)
         var rawUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         if (rawUa == 0 || rawUa == Int.MIN_VALUE) {
-            rawUa = try {
-                File("/sys/class/power_supply/battery/current_now").readText().trim().toInt()
-            } catch (_: Exception) {
-                0
-            }
+            rawUa = readSysfsLongDirect("/sys/class/power_supply/battery/current_now").toInt()
         }
-        val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3800) ?: 3800
+        val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3800)?.let {
+            if (it > 100_000) it / 1000 else it
+        } ?: 3800
 
-        val amps = if (abs(rawUa) > 10_000) abs(rawUa) / 1_000_000f else abs(rawUa) / 1_000f
-        val wattsAbs = amps * (mv / 1000f)
+        val maAbs = if (abs(rawUa) > 10_000) abs(rawUa) / 1000f else abs(rawUa).toFloat()
+        val signedMa = if (isCharging) maAbs else -maAbs
+        val wattsAbs = (maAbs / 1000f) * (mv / 1000f)
         val signedWatts = if (isCharging) wattsAbs else -wattsAbs
-        return tempC to signedWatts
+
+        var chargeCounter = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        if (chargeCounter <= 0L || chargeCounter == Long.MIN_VALUE) {
+            chargeCounter = normalizeCapacityUah(
+                readSysfsLongDirect("/sys/class/power_supply/battery/charge_counter")
+            )
+        }
+        val chargeFull = normalizeCapacityUah(
+            readSysfsLongDirect(
+                "/sys/class/power_supply/battery/charge_full",
+                "/sys/class/power_supply/bms/charge_full"
+            )
+        )
+        if (cachedDesignCapacityUah < 0L) {
+            var design = normalizeCapacityUah(
+                readSysfsLongDirect(
+                    "/sys/class/power_supply/battery/charge_full_design",
+                    "/sys/class/power_supply/bms/charge_full_design"
+                )
+            )
+            if (design <= 0L) {
+                design = try {
+                    val ppClass = Class.forName("com.android.internal.os.PowerProfile")
+                    val pp = ppClass.getConstructor(Context::class.java).newInstance(context)
+                    val capMah = (ppClass.getMethod("getBatteryCapacity").invoke(pp) as? Double) ?: 0.0
+                    if (capMah > 500.0) (capMah * 1000.0).toLong() else 0L
+                } catch (_: Exception) {
+                    0L
+                }
+            }
+            cachedDesignCapacityUah = design
+        }
+
+        var cycles = if (Build.VERSION.SDK_INT >= 34) {
+            intent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1
+        } else {
+            -1
+        }
+        if (cycles < 0) {
+            val sysCycles = readSysfsLongDirect(
+                "/sys/class/power_supply/battery/cycle_count",
+                "/sys/class/power_supply/bms/cycle_count"
+            )
+            if (sysCycles > 0L) cycles = sysCycles.toInt()
+        }
+
+        val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY) ?: "Li-ion"
+        val healthCode = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
+            ?: BatteryManager.BATTERY_HEALTH_UNKNOWN
+
+        return BatterySnapshot(
+            level = pct,
+            isCharging = isCharging,
+            isFull = isFull,
+            plugged = plugged,
+            tempC = tempC,
+            voltageMv = mv,
+            currentMa = signedMa,
+            powerW = signedWatts,
+            chargeCounterUah = chargeCounter.coerceAtLeast(0L),
+            chargeFullUah = chargeFull,
+            designCapacityUah = cachedDesignCapacityUah.coerceAtLeast(0L),
+            cycleCount = cycles.coerceAtLeast(0),
+            technology = tech,
+            healthCode = healthCode
+        )
+    }
+
+    /** 读取电池温度(℃)与充放电功率(W) */
+    fun readBatteryTempAndPower(context: Context): Pair<Float, Float> {
+        val snap = readBatterySnapshot(context)
+        return snap.tempC to snap.powerW
+    }
+
+    /** 读取系统深度睡眠时长与总运行时间（毫秒，零轮询开销） */
+    fun readDeepSleepStats(): Pair<Long, Long> {
+        val elapsed = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        val uptime = SystemClock.uptimeMillis().coerceIn(0L, elapsed)
+        val deepSleep = (elapsed - uptime).coerceAtLeast(0L)
+        return deepSleep to elapsed
+    }
+
+    /** 统一精简时长格式化 */
+    fun formatDurationShort(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return when {
+            hours > 0L -> "${hours}时 ${mins}分"
+            mins > 0L -> "${mins}分 ${secs}秒"
+            else -> "${secs}秒"
+        }
     }
 
     /** 读取 GPU 当前频率 (MHz) */

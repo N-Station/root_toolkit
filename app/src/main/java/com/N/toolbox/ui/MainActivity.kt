@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -18,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import com.N.toolbox.R
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.databinding.ActivityMainBinding
 import com.N.toolbox.features.global.ToolboxMonitorService
 import com.N.toolbox.features.perf.PerfStatsHolder
@@ -26,17 +30,31 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var backCallback: OnBackPressedCallback
+    private var currentTabId: Int = R.id.nav_toolbox
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applyToActivity(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+        ThemeManager.styleTextView(binding.tvHeaderTitle)
+        ThemeManager.styleTextView(binding.chipPrivilegeBadge, tabularNumbers = true)
+
+        val basePillMargin = dp(12)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(sysBars.left, sysBars.top, sysBars.right, 0)
-            binding.bottomNav.setPadding(0, 0, 0, sysBars.bottom)
+            binding.topBar.setPadding(
+                dp(20) + sysBars.left,
+                dp(14) + sysBars.top,
+                dp(20) + sysBars.right,
+                dp(12)
+            )
+            val lp = binding.floatingPillNav.layoutParams as FrameLayout.LayoutParams
+            lp.bottomMargin = sysBars.bottom + basePillMargin
+            binding.floatingPillNav.layoutParams = lp
+            binding.fragmentContainer.setPadding(sysBars.left, 0, sysBars.right, sysBars.bottom)
             insets
         }
 
@@ -49,7 +67,13 @@ class MainActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
         supportFragmentManager.addOnBackStackChangedListener {
-            backCallback.isEnabled = supportFragmentManager.backStackEntryCount > 0
+            updateChromeForBackStack()
+        }
+
+        binding.btnBack.setOnClickListener {
+            if (supportFragmentManager.backStackEntryCount > 0) {
+                supportFragmentManager.popBackStack()
+            }
         }
 
         PerfStatsHolder.registerSyncReceiver(this)
@@ -73,18 +97,36 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, AuthActivity::class.java))
         }
 
-        binding.bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
+        binding.floatingPillNav.setTabs(
+            listOf(
+                FloatingPillNavView.NavTab(R.id.nav_home, "概览", R.drawable.ic_nav_home),
+                FloatingPillNavView.NavTab(R.id.nav_toolbox, "工具箱", R.drawable.ic_nav_toolbox),
+                FloatingPillNavView.NavTab(R.id.nav_logs, "日志", R.drawable.ic_nav_logs)
+            )
+        ) { tabId ->
+            currentTabId = tabId
+            when (tabId) {
                 R.id.nav_home -> switchFragment(HomeFragment())
                 R.id.nav_toolbox -> switchFragment(ToolboxFragment())
                 R.id.nav_logs -> switchFragment(LogsFragment())
-                else -> false
             }
         }
 
+        currentTabId = savedInstanceState?.getInt(STATE_TAB_ID, R.id.nav_toolbox) ?: R.id.nav_toolbox
+        binding.floatingPillNav.selectTab(currentTabId, animate = false, notify = false)
         if (savedInstanceState == null) {
-            binding.bottomNav.selectedItemId = R.id.nav_toolbox
+            when (currentTabId) {
+                R.id.nav_home -> switchFragment(HomeFragment())
+                R.id.nav_logs -> switchFragment(LogsFragment())
+                else -> switchFragment(ToolboxFragment())
+            }
         }
+        updateChromeForBackStack()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB_ID, currentTabId)
     }
 
     override fun onRequestPermissionsResult(
@@ -121,7 +163,7 @@ class MainActivity : AppCompatActivity() {
                 val text = if (state.provider.isNotEmpty()) {
                     "${state.mode.label} · ${state.provider}"
                 } else {
-                    "${state.mode.label} · 点击授权"
+                    "${state.mode.label} · 授权"
                 }
                 binding.chipPrivilegeBadge.text = text
                 val colorRes = when (state.mode) {
@@ -135,7 +177,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun openToolFragment(fragment: Fragment) {
+    private fun updateChromeForBackStack() {
+        val inSubPage = supportFragmentManager.backStackEntryCount > 0
+        backCallback.isEnabled = inSubPage
+        binding.btnBack.visibility = if (inSubPage) View.VISIBLE else View.GONE
+        binding.floatingPillNav.visibility = if (inSubPage) View.GONE else View.VISIBLE
+        if (!inSubPage) {
+            binding.tvHeaderTitle.text = "RootToolbox"
+        }
+    }
+
+    fun openToolFragment(fragment: Fragment, title: String? = null) {
+        if (!title.isNullOrBlank()) {
+            binding.tvHeaderTitle.text = title
+        }
         supportFragmentManager.beginTransaction()
             .setCustomAnimations(
                 android.R.anim.fade_in,
@@ -144,7 +199,7 @@ class MainActivity : AppCompatActivity() {
                 android.R.anim.fade_out
             )
             .replace(R.id.fragmentContainer, fragment)
-            .addToBackStack(null)
+            .addToBackStack(title)
             .commit()
     }
 
@@ -153,6 +208,18 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)
             .commit()
+        updateChromeForBackStack()
         return true
+    }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+
+    companion object {
+        private const val STATE_TAB_ID = "state_tab_id"
     }
 }

@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.RootToolbox" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="android:colorBackground">@color/bg_surface</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
     </style>
 
@@ -13,5 +13,69 @@
     <style name="ShapeAppearance.RootToolbox.Dialog" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">28dp</item>
+    </style>
+
+    <!-- MD3E Borderless Filled TextInputLayout styles (no 1dp outlines) -->
+    <style name="Widget.RootToolbox.TextInputLayout" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="boxStrokeWidth">0dp</item>
+        <item name="boxStrokeWidthFocused">0dp</item>
+        <item name="boxCornerRadiusTopStart">16dp</item>
+        <item name="boxCornerRadiusTopEnd">16dp</item>
+        <item name="boxCornerRadiusBottomStart">16dp</item>
+        <item name="boxCornerRadiusBottomEnd">16dp</item>
+    </style>
+
+    <style name="Widget.RootToolbox.ExposedDropdownMenu" parent="Widget.Material3.TextInputLayout.FilledBox.ExposedDropdownMenu">
+        <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="boxStrokeWidth">0dp</item>
+        <item name="boxStrokeWidthFocused">0dp</item>
+        <item name="boxCornerRadiusTopStart">16dp</item>
+        <item name="boxCornerRadiusTopEnd">16dp</item>
+        <item name="boxCornerRadiusBottomStart">16dp</item>
+        <item name="boxCornerRadiusBottomEnd">16dp</item>
+    </style>
+
+    <!-- 7-color MD3E custom palette overlays (used when Dynamic Color is off) -->
+    <style name="ThemeOverlay.RootToolbox.Blue" parent="">
+        <item name="colorPrimary">#0B57D0</item>
+        <item name="colorSecondaryContainer">#D3E3FD</item>
+        <item name="colorOnSecondaryContainer">#041E49</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Indigo" parent="">
+        <item name="colorPrimary">#5B5CE6</item>
+        <item name="colorSecondaryContainer">#E0E0FF</item>
+        <item name="colorOnSecondaryContainer">#120F5E</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Teal" parent="">
+        <item name="colorPrimary">#006A6A</item>
+        <item name="colorSecondaryContainer">#CCE8E7</item>
+        <item name="colorOnSecondaryContainer">#002020</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Green" parent="">
+        <item name="colorPrimary">#146C2E</item>
+        <item name="colorSecondaryContainer">#C4EED0</item>
+        <item name="colorOnSecondaryContainer">#072711</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Amber" parent="">
+        <item name="colorPrimary">#9C4F00</item>
+        <item name="colorSecondaryContainer">#FFDCC2</item>
+        <item name="colorOnSecondaryContainer">#331600</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Coral" parent="">
+        <item name="colorPrimary">#B3261E</item>
+        <item name="colorSecondaryContainer">#FFDAD6</item>
+        <item name="colorOnSecondaryContainer">#410002</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Rose" parent="">
+        <item name="colorPrimary">#984061</item>
+        <item name="colorSecondaryContainer">#FFD9E2</item>
+        <item name="colorOnSecondaryContainer">#3E001D</item>
     </style>
 </resources>

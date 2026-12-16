@@ -2,16 +2,25 @@ package com.N.toolbox.features.global
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.N.toolbox.R
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentGlobalSettingsBinding
 import com.N.toolbox.features.perf.OverlayConfig
@@ -37,6 +46,9 @@ class GlobalSettingsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ctx = requireContext()
+        ThemeManager.applyExpressiveTypography(binding.root)
+        setupAppearanceSection(ctx)
+
         val cfg = PerfStatsHolder.loadConfig(ctx)
         suppressListeners = true
         binding.swShowFps.isChecked = cfg.showFps
@@ -153,6 +165,78 @@ class GlobalSettingsFragment : Fragment() {
         }
     }
 
+    private fun setupAppearanceSection(ctx: Context) {
+        val dynamicAvail = ThemeManager.isDynamicColorAvailable()
+        val dynamicOn = ThemeManager.isDynamicColorEnabled(ctx) && dynamicAvail
+        binding.swDynamicColor.isEnabled = dynamicAvail
+        binding.swDynamicColor.isChecked = dynamicOn
+        binding.paletteRow.visibility = if (dynamicOn) View.GONE else View.VISIBLE
+
+        binding.swDynamicColor.setOnCheckedChangeListener { _, isChecked ->
+            ThemeManager.setDynamicColorEnabled(ctx, isChecked)
+            activity?.recreate()
+        }
+
+        val nightSetting = ThemeManager.getNightModeSetting(ctx)
+        val checkedBtnId = when (nightSetting) {
+            ThemeManager.NIGHT_LIGHT -> R.id.btnNightLight
+            ThemeManager.NIGHT_DARK -> R.id.btnNightDark
+            else -> R.id.btnNightSystem
+        }
+        binding.toggleNightMode.check(checkedBtnId)
+        binding.toggleNightMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val newMode = when (checkedId) {
+                R.id.btnNightLight -> ThemeManager.NIGHT_LIGHT
+                R.id.btnNightDark -> ThemeManager.NIGHT_DARK
+                else -> ThemeManager.NIGHT_FOLLOW_SYSTEM
+            }
+            if (newMode != ThemeManager.getNightModeSetting(ctx)) {
+                ThemeManager.setNightModeSetting(ctx, newMode)
+            }
+        }
+
+        val selectedPalette = ThemeManager.getPaletteIndex(ctx)
+        binding.paletteRow.removeAllViews()
+        val sizePx = dp(34)
+        ThemeManager.palettes.forEach { option ->
+            val wrap = FrameLayout(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(0, sizePx, 1f)
+                isClickable = true
+                isFocusable = true
+            }
+            val dot = View(ctx).apply {
+                val lp = FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+                layoutParams = lp
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(option.seedColor)
+                    if (option.index == selectedPalette) {
+                        setStroke(dp(3), ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
+                    }
+                }
+            }
+            wrap.addView(dot)
+            if (option.index == selectedPalette) {
+                val check = TextView(ctx).apply {
+                    text = "✓"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+                }
+                wrap.addView(check)
+            }
+            wrap.setOnClickListener {
+                if (option.index != ThemeManager.getPaletteIndex(ctx)) {
+                    ThemeManager.setPaletteIndex(ctx, option.index)
+                    activity?.recreate()
+                }
+            }
+            binding.paletteRow.addView(wrap)
+        }
+    }
+
     private fun updateVpnStatusText(
         ctx: Context,
         connected: Boolean,
@@ -163,6 +247,13 @@ class GlobalSettingsFragment : Fragment() {
         val savedText = if (savedMode == "hostname" && savedHost.isNotBlank()) "$savedMode ($savedHost)" else savedMode
         binding.tvVpnDnsStatus.text = "VPN：${if (connected) "已连接" else "未连接"} · 已记录：$savedText"
     }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
 
     override fun onDestroyView() {
         super.onDestroyView()

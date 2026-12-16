@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.N.toolbox.core.PrivilegeManager
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolMenuItem
 import com.N.toolbox.core.ToolMenuRegistry
 import com.N.toolbox.databinding.FragmentToolboxBinding
@@ -30,7 +31,7 @@ class ToolboxFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val adapter = MenuAdapter(ToolMenuRegistry.items) { item ->
-            (activity as? MainActivity)?.openToolFragment(item.creator())
+            (activity as? MainActivity)?.openToolFragment(item.creator(), item.title)
         }
         binding.recyclerMenu.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerMenu.adapter = adapter
@@ -59,7 +60,11 @@ class ToolboxFragment : Fragment() {
             notifyDataSetChanged()
         }
 
-        class VH(val b: ItemToolMenuBinding) : RecyclerView.ViewHolder(b.root)
+        class VH(val b: ItemToolMenuBinding) : RecyclerView.ViewHolder(b.root) {
+            init {
+                ThemeManager.styleTextView(b.tvTitle)
+            }
+        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             return VH(ItemToolMenuBinding.inflate(LayoutInflater.from(parent.context), parent, false))

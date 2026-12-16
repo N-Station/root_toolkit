@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -14,10 +16,11 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.features.perf.PerfStatsHolder
-import androidx.core.content.ContextCompat
+import com.N.toolbox.features.power.BatterySessionStore
 import com.N.toolbox.features.scheduler.AppSceneRule
 import com.N.toolbox.features.scheduler.SchedulerEngine
 import com.N.toolbox.features.scheduler.SchedulerMode
@@ -43,6 +46,8 @@ class ToolboxMonitorService : Service() {
     private var batteryLoopJob: Job? = null
     private var appMonitorJob: Job? = null
     private var lastVpnActive: Boolean? = null
+    private var lastNotifyTitle: String? = null
+    private var lastTempAlertTs: Long = 0L
 
     private var activeRulePkg: String? = null
     private var didDisableAutoBrightness = false
@@ -57,6 +62,45 @@ class ToolboxMonitorService : Service() {
         override fun onCapabilitiesChanged(network: Network, nc: NetworkCapabilities) = syncVpnDnsIfEnabled()
     }
 
+    /**
+     * 事件驱动电源/亮灭屏广播：
+     * - 熄屏时立即停止轮询协程，实现零后台唤醒
+     * - 亮屏、插拔电源或电量变化时即时记录一次会话采样
+     */
+    private val powerEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    batteryLoopJob?.cancel()
+                    batteryLoopJob = null
+                    appMonitorJob?.cancel()
+                    appMonitorJob = null
+                    scope.launch {
+                        BatterySessionStore.onScreenStateChanged(this@ToolboxMonitorService, false)
+                        sampleBatteryOnce(screenOn = false)
+                    }
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    scope.launch {
+                        BatterySessionStore.onScreenStateChanged(this@ToolboxMonitorService, true)
+                    }
+                    startBatteryLoopIfInteractive()
+                    startForegroundAppLoopIfInteractive()
+                }
+                Intent.ACTION_POWER_CONNECTED,
+                Intent.ACTION_POWER_DISCONNECTED,
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    if (!pm.isInteractive || action != Intent.ACTION_BATTERY_CHANGED) {
+                        scope.launch {
+                            sampleBatteryOnce(screenOn = pm.isInteractive)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -65,7 +109,7 @@ class ToolboxMonitorService : Service() {
         nm = getSystemService(NotificationManager::class.java)
         cm = getSystemService(ConnectivityManager::class.java)
         pm = getSystemService(PowerManager::class.java)
-        ensureChannel()
+        ensureChannels()
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _vpnDnsEnabled.value = prefs.getBoolean(KEY_VPN_DNS_ENABLED, false)
@@ -84,10 +128,19 @@ class ToolboxMonitorService : Service() {
         } catch (_: Exception) {
         }
 
+        val powerFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, powerEventReceiver, powerFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
         cachedAppRules = SchedulerEngine.getAppRules(this)
         syncVpnDnsIfEnabled()
-        startBatteryLoop()
-        startForegroundAppLoop()
+        startBatteryLoopIfInteractive()
+        startForegroundAppLoopIfInteractive()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -129,7 +182,8 @@ class ToolboxMonitorService : Service() {
                 if (!_silentNotifyEnabled.value && !_vpnDnsEnabled.value && cachedAppRules.isEmpty()) {
                     stopSelf()
                 } else {
-                    nm.notify(NOTIFY_ID, buildNotification(_latestTempC.value, _latestPowerW.value))
+                    lastNotifyTitle = null
+                    updateNotificationIfChanged(_latestTempC.value, _latestPowerW.value)
                 }
             }
             ACTION_SYNC_APP_RULES -> {
@@ -140,7 +194,7 @@ class ToolboxMonitorService : Service() {
                 } else {
                     cachedAppRules = SchedulerEngine.getAppRules(this)
                 }
-                startForegroundAppLoop()
+                startForegroundAppLoopIfInteractive()
             }
             ACTION_REQUEST_SYNC -> broadcastMonitorState()
         }
@@ -148,35 +202,68 @@ class ToolboxMonitorService : Service() {
         return START_STICKY
     }
 
-    private fun startBatteryLoop() {
+    private fun startBatteryLoopIfInteractive() {
         batteryLoopJob?.cancel()
+        if (!pm.isInteractive) return
         batteryLoopJob = scope.launch {
-            while (isActive) {
-                if (!pm.isInteractive) {
-                    delay(10_000L)
-                    continue
-                }
-                val (tempC, watts) = ToolboxKit.readBatteryTempAndPower(this@ToolboxMonitorService)
-                _latestTempC.value = tempC
-                _latestPowerW.value = watts
-                val now = System.currentTimeMillis()
-                PerfStatsHolder.appendBatterySample(tempC, watts, now)
-                sendBroadcast(
-                    Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
-                        .setPackage(packageName)
-                        .putExtra("tempC", tempC)
-                        .putExtra("watts", watts)
-                        .putExtra("ts", now)
-                )
-                if (_silentNotifyEnabled.value) {
-                    nm.notify(NOTIFY_ID, buildNotification(tempC, watts))
-                }
-                delay(2000L)
+            while (isActive && pm.isInteractive) {
+                sampleBatteryOnce(screenOn = true)
+                delay(3000L)
             }
         }
     }
 
-    private fun startForegroundAppLoop() {
+    private fun sampleBatteryOnce(screenOn: Boolean) {
+        val snap = ToolboxKit.readBatterySnapshot(this@ToolboxMonitorService)
+        val now = System.currentTimeMillis()
+        _latestTempC.value = snap.tempC
+        _latestPowerW.value = snap.powerW
+        BatterySessionStore.recordSample(this@ToolboxMonitorService, snap, screenOn, now)
+        PerfStatsHolder.appendBatterySample(snap.tempC, snap.powerW, now)
+        sendBroadcast(
+            Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
+                .setPackage(packageName)
+                .putExtra("tempC", snap.tempC)
+                .putExtra("watts", snap.powerW)
+                .putExtra("ts", now)
+        )
+        if (_silentNotifyEnabled.value && screenOn) {
+            updateNotificationIfChanged(snap.tempC, snap.powerW)
+        }
+        maybeAlertHighTemp(snap.tempC, now)
+    }
+
+    private fun updateNotificationIfChanged(tempC: Float, watts: Float) {
+        val title = formatNotifyTitle(tempC, watts)
+        if (title == lastNotifyTitle) return
+        lastNotifyTitle = title
+        nm.notify(NOTIFY_ID, buildNotification(tempC, watts))
+    }
+
+    private fun maybeAlertHighTemp(tempC: Float, now: Long) {
+        if (!BatterySessionStore.isTempAlertEnabled(this)) return
+        val threshold = BatterySessionStore.getTempAlertThreshold(this)
+        if (tempC >= threshold && now - lastTempAlertTs >= 600_000L) {
+            lastTempAlertTs = now
+            val intent = Intent(this, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(
+                this,
+                1,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = Notification.Builder(this, ALERT_CHANNEL_ID)
+                .setContentTitle(String.format(Locale.US, "电池高温提醒：%.1f ℃", tempC))
+                .setContentText(String.format(Locale.US, "已超过设定阈值 %.0f ℃，建议降低负载或暂停快充", threshold))
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(ALERT_NOTIFY_ID, notif)
+        }
+    }
+
+    private fun startForegroundAppLoopIfInteractive() {
         appMonitorJob?.cancel()
         if (cachedAppRules.isEmpty()) {
             cachedAppRules = SchedulerEngine.getAppRules(this)
@@ -187,14 +274,11 @@ class ToolboxMonitorService : Service() {
             }
             return
         }
+        if (!pm.isInteractive) return
 
         appMonitorJob = scope.launch {
             var lastPkg: String? = null
-            while (isActive) {
-                if (!pm.isInteractive) {
-                    delay(5000L)
-                    continue
-                }
+            while (isActive && pm.isInteractive) {
                 val rules = cachedAppRules
                 if (rules.isEmpty()) {
                     if (activeRulePkg != null) restoreAfterAppLeave()
@@ -239,7 +323,7 @@ class ToolboxMonitorService : Service() {
                         }
                     }
                 }
-                delay(1500L)
+                delay(1800L)
             }
         }
     }
@@ -319,7 +403,7 @@ class ToolboxMonitorService : Service() {
         }
     }
 
-    private fun ensureChannel() {
+    private fun ensureChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
@@ -331,6 +415,21 @@ class ToolboxMonitorService : Service() {
                 setShowBadge(false)
             }
             nm.createNotificationChannel(ch)
+
+            val alertCh = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                "电池高温提醒",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            nm.createNotificationChannel(alertCh)
+        }
+    }
+
+    private fun formatNotifyTitle(tempC: Float, watts: Float): String {
+        return if (_silentNotifyEnabled.value) {
+            String.format(Locale.US, "%.1f ℃ · %.2f W", tempC, watts)
+        } else {
+            "RootToolbox 后台服务"
         }
     }
 
@@ -342,13 +441,7 @@ class ToolboxMonitorService : Service() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val title = if (_silentNotifyEnabled.value) {
-            val powerText = String.format(Locale.US, "%.2f W", watts)
-            val tempText = String.format(Locale.US, "%.1f ℃", tempC)
-            "$tempText · $powerText"
-        } else {
-            "RootToolbox 后台服务"
-        }
+        val title = formatNotifyTitle(tempC, watts)
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
@@ -363,6 +456,10 @@ class ToolboxMonitorService : Service() {
         appMonitorJob?.cancel()
         try {
             cm.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(powerEventReceiver)
         } catch (_: Exception) {
         }
         scope.cancel()
@@ -390,7 +487,9 @@ class ToolboxMonitorService : Service() {
         private const val EXTRA_APP_RULES_JSON = "extra_app_rules_json"
 
         private const val CHANNEL_ID = "toolbox_silent_monitor_ch"
+        private const val ALERT_CHANNEL_ID = "toolbox_battery_temp_alert_ch"
         private const val NOTIFY_ID = 2003
+        private const val ALERT_NOTIFY_ID = 2004
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()

@@ -2,30 +2,32 @@
 
 ## 1. 架构概览与模块化隔离
 
-包名：`com.N.toolbox`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 28`）。单 `:app` 模块 + `ViewBinding` + `Material 3 DayNight` + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
+包名：`com.N.toolbox`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 28`）。单 `:app` 模块 + `ViewBinding` + `Material Design 3 Expressive (MD3E)`（Dynamic Color / 3 模式深浅色 / 7 色主题调色板 / 无边框色阶容器 / 悬浮胶囊导航栏） + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
 
 ```text
 app/src/main/java/com/N/toolbox/
 ├── core/
 │   ├── PrivilegeManager.kt   # ROOT(3) > SHIZUKU(2) > ADB(1) > NONE(0) 权限仲裁与持久化 Shell
 │   ├── ShellUserService.kt   # Shizuku UserService (AIDL)
-│   ├── ToolboxKit.kt         # 全局可复用特权、系统工具与通用 UI 组件库（含全局应用选择）
+│   ├── ThemeManager.kt       # MD3E 动态取色 / 深浅色 / 7 色主题 / Google Sans Flex (ROND=100 + tnum)
+│   ├── ToolboxKit.kt         # 全局可复用特权、系统工具、电池快照与通用 UI 组件库（含全局应用选择）
 │   └── ToolMenuRegistry.kt   # 工具菜单注册表（新模块唯一入口注册点）
 ├── features/
 │   ├── appmanager/           # 高权限 App 读取、冻结/暂停、卸载与系统化模块打包
-│   ├── global/               # GlobalSettingsFragment & ToolboxMonitorService (:bg 进程，静音通知/VPN DNS/分应用规则)
+│   ├── global/               # GlobalSettingsFragment & ToolboxMonitorService (:bg 事件驱动低功耗后台监控/静音通知/高温提醒/VPN DNS/分应用规则)
 │   ├── misc/                 # MiscToolsFragment、KeepScreenOnHelper & KeepScreenOnTileService (UFS/Wi-Fi/MAC/SIM/熄屏/5555无线ADB)
 │   ├── network/              # NetworkToolsFragment (NTP & HTTP 204 网络检测服务器)
 │   ├── partition/            # PartitionBackupFragment (/dev/block/by-name 备份/写入/清空)
 │   ├── perf/                 # PerfOverlayService (:bg 进程)、PerfMonitorFragment、PerfStatsHolder、PowerCurveFragment、SimpleLineChartView
+│   ├── power/                # BatteryCenterFragment、BatterySessionStore、PowerCharts、AppPowerHelper (总览/历史/曲线/应用耗电/简报)
 │   └── scheduler/            # SchedulerEngine & SchedulerFragment (模块联动 / 手动定频 / 分应用调度与自动亮度/GPS)
-└── ui/                       # MainActivity / AuthActivity / ToolboxFragment / HomeFragment / LogsFragment
+└── ui/                       # MainActivity / AuthActivity / FloatingPillNavView / ToolboxFragment / HomeFragment / LogsFragment
 ```
 
 ### 模块化开发与最小改动原则
 - **高内聚、低耦合**：每个业务功能独立归属在 `features/<module>/` 下；若需同时服务页面与系统组件（如 `MiscToolsFragment` 与 `KeepScreenOnTileService`），应在本模块内抽离共享 Helper（如 `KeepScreenOnHelper`）。
 - **对其他模块保持最小改动或零影响**：新增功能模块时，除在 `ToolMenuRegistry.kt` 注册菜单项或按需在 `AndroidManifest.xml` 声明组件外，不应修改或侵入无关功能模块的内部逻辑。
-- **跨模块复用优先走 `ToolboxKit`**：多个页面共同依赖的能力（如权限授予、系统设置读写、前台应用探测、应用选择弹窗与列表过滤）统一沉淀到 `ToolboxKit`，避免在各 Feature 之间产生网状依赖。
+- **跨模块复用优先走 `ToolboxKit`**：多个页面共同依赖的能力（如权限授予、系统设置读写、前台应用探测、电池快照与深度休眠统计、应用选择弹窗与列表过滤）统一沉淀到 `ToolboxKit`，避免在各 Feature 之间产生网状依赖。
 
 ## 2. 全局可复用函数库 (`ToolboxKit`)
 
@@ -43,7 +45,8 @@ app/src/main/java/com/N/toolbox/
 | `getForegroundApp()` / `observeForegroundApp()` | 获取与监听前台应用包名 |
 | `setupAppSelector(...)` / `showAppPickerDialog(...)` | 全局可复用应用列表绑定与选择弹窗（支持搜索、下拉刷新与过滤） |
 | `readSysfs(path)` / `writeSysfs(path, value)` | sysfs 节点读写 |
-| `readBatteryTempAndPower(context)` | 读取电池温度（℃）与实时充放电功率（W） |
+| `readBatterySnapshot(context)` / `readBatteryTempAndPower(context)` | 读取完整电池快照（电量/电压/电流/功率/温度/健康/循环/设计容量，静态容量缓存）与温度功率 |
+| `readDeepSleepStats()` / `formatDurationShort(ms)` | 读取系统深度休眠时长与总运行时间，统一时长格式化 |
 | `readGpuFreqMhz()` / `getSelinuxStatus()` | 读取 GPU 当前频率（MHz）与 SELinux 状态 |
 
 ## 3. GitHub Actions 环境变量与签名配置

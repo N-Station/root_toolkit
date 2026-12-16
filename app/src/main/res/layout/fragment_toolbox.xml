@@ -3,4 +3,7 @@
     android:id="@+id/recyclerMenu"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="12dp" />
+    android:clipToPadding="false"
+    android:paddingHorizontal="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="104dp" />
