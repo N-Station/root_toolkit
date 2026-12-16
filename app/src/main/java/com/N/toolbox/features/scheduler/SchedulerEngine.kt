@@ -89,9 +89,18 @@ object SchedulerEngine {
             .apply()
     }
 
-    fun getAppRules(context: Context): List<AppSceneRule> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_APP_RULES, null) ?: return emptyList()
+    fun exportAppRulesJson(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_APP_RULES, "[]") ?: "[]"
+
+    fun saveAppRulesJson(context: Context, json: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APP_RULES, json)
+            .commit()
+    }
+
+    fun parseAppRulesJson(raw: String): List<AppSceneRule> {
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->
@@ -108,6 +117,9 @@ object SchedulerEngine {
             emptyList()
         }
     }
+
+    fun getAppRules(context: Context): List<AppSceneRule> =
+        parseAppRulesJson(exportAppRulesJson(context))
 
     fun upsertAppRule(context: Context, rule: AppSceneRule) {
         val list = getAppRules(context).toMutableList()

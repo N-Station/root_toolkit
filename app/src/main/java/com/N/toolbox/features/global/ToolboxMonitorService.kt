@@ -17,6 +17,8 @@ import android.os.PowerManager
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.features.perf.PerfStatsHolder
+import androidx.core.content.ContextCompat
+import com.N.toolbox.features.scheduler.AppSceneRule
 import com.N.toolbox.features.scheduler.SchedulerEngine
 import com.N.toolbox.features.scheduler.SchedulerMode
 import com.N.toolbox.ui.MainActivity
@@ -46,6 +48,8 @@ class ToolboxMonitorService : Service() {
     private var didDisableAutoBrightness = false
     private var didEnableGps = false
     private var modifiedSchedulerForApp = false
+    @Volatile
+    private var cachedAppRules: List<AppSceneRule> = emptyList()
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = syncVpnDnsIfEnabled()
@@ -80,6 +84,7 @@ class ToolboxMonitorService : Service() {
         } catch (_: Exception) {
         }
 
+        cachedAppRules = SchedulerEngine.getAppRules(this)
         syncVpnDnsIfEnabled()
         startBatteryLoop()
         startForegroundAppLoop()
@@ -121,16 +126,19 @@ class ToolboxMonitorService : Service() {
                 syncVpnDnsIfEnabled()
             }
             ACTION_SYNC_SILENT_NOTIFY -> {
-                if (!_silentNotifyEnabled.value && !_vpnDnsEnabled.value && SchedulerEngine.getAppRules(this).isEmpty()) {
+                if (!_silentNotifyEnabled.value && !_vpnDnsEnabled.value && cachedAppRules.isEmpty()) {
                     stopSelf()
                 } else {
                     nm.notify(NOTIFY_ID, buildNotification(_latestTempC.value, _latestPowerW.value))
                 }
             }
             ACTION_SYNC_APP_RULES -> {
-                intent.getStringExtra(EXTRA_APP_RULES_JSON)?.let { json ->
-                    getSharedPreferences("scheduler_prefs", Context.MODE_PRIVATE)
-                        .edit().putString("app_rules_json", json).apply()
+                val json = intent.getStringExtra(EXTRA_APP_RULES_JSON)
+                if (json != null) {
+                    SchedulerEngine.saveAppRulesJson(this, json)
+                    cachedAppRules = SchedulerEngine.parseAppRulesJson(json)
+                } else {
+                    cachedAppRules = SchedulerEngine.getAppRules(this)
                 }
                 startForegroundAppLoop()
             }
@@ -170,8 +178,15 @@ class ToolboxMonitorService : Service() {
 
     private fun startForegroundAppLoop() {
         appMonitorJob?.cancel()
-        val initialRules = SchedulerEngine.getAppRules(this)
-        if (initialRules.isEmpty()) return
+        if (cachedAppRules.isEmpty()) {
+            cachedAppRules = SchedulerEngine.getAppRules(this)
+        }
+        if (cachedAppRules.isEmpty()) {
+            scope.launch {
+                if (activeRulePkg != null) restoreAfterAppLeave()
+            }
+            return
+        }
 
         appMonitorJob = scope.launch {
             var lastPkg: String? = null
@@ -180,13 +195,13 @@ class ToolboxMonitorService : Service() {
                     delay(5000L)
                     continue
                 }
-                val rules = SchedulerEngine.getAppRules(this@ToolboxMonitorService)
+                val rules = cachedAppRules
                 if (rules.isEmpty()) {
                     if (activeRulePkg != null) restoreAfterAppLeave()
                     break
                 }
                 val pkg = ToolboxKit.getForegroundApp()
-                if (pkg != null && pkg != packageName && pkg != lastPkg) {
+                if (pkg != null && pkg != lastPkg) {
                     lastPkg = pkg
                     val matched = rules.firstOrNull { it.packageName == pkg }
                     if (activeRulePkg != null && activeRulePkg != pkg) {
@@ -458,13 +473,12 @@ class ToolboxMonitorService : Service() {
         }
 
         fun notifyAppRulesChanged(context: Context) {
-            val json = context.getSharedPreferences("scheduler_prefs", Context.MODE_PRIVATE)
-                .getString("app_rules_json", "[]")
+            val json = SchedulerEngine.exportAppRulesJson(context)
             val intent = Intent(context, ToolboxMonitorService::class.java).apply {
                 action = ACTION_SYNC_APP_RULES
                 putExtra(EXTRA_APP_RULES_JSON, json)
             }
-            context.startForegroundService(intent)
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 }

@@ -1,19 +1,17 @@
 package com.N.toolbox.features.appmanager
 
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
+import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentAppManagerBinding
 import kotlinx.coroutines.launch
 
@@ -21,10 +19,8 @@ class AppManagerFragment : Fragment() {
     private var _binding: FragmentAppManagerBinding? = null
     private val binding get() = _binding!!
 
-    private var allApps: List<AppInfoItem> = emptyList()
     private var currentTab = 0
-    private var searchQuery = ""
-    private lateinit var adapter: AppAdapter
+    private lateinit var appSelector: ToolboxKit.AppSelectorHandle
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -36,56 +32,36 @@ class AppManagerFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        adapter = AppAdapter(requireContext().packageManager, viewLifecycleOwner.lifecycleScope) { app ->
+        appSelector = ToolboxKit.setupAppSelector(
+            context = requireContext(),
+            scope = viewLifecycleOwner.lifecycleScope,
+            recyclerView = binding.recyclerApps,
+            searchInput = binding.etSearch,
+            progressBar = binding.progressBar,
+            baseFilter = { app ->
+                when (currentTab) {
+                    0 -> !app.isSystem
+                    1 -> app.isSystem
+                    2 -> !app.isEnabled || app.isSuspended
+                    else -> true
+                }
+            }
+        ) { app ->
             showAppActionDialog(app)
         }
-        binding.recyclerApps.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerApps.adapter = adapter
 
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 currentTab = tab.position
-                applyFilter()
+                appSelector.refilter()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) {}
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
-
-        binding.etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                searchQuery = s?.toString()?.trim()?.lowercase() ?: ""
-                applyFilter()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        reloadApps()
     }
 
     private fun reloadApps() {
-        binding.progressBar.visibility = View.VISIBLE
-        viewLifecycleOwner.lifecycleScope.launch {
-            allApps = AppManagerHelper.loadApps(requireContext())
-            binding.progressBar.visibility = View.GONE
-            applyFilter()
-        }
-    }
-
-    private fun applyFilter() {
-        val filtered = allApps.filter { app ->
-            val matchTab = when (currentTab) {
-                0 -> !app.isSystem
-                1 -> app.isSystem
-                2 -> !app.isEnabled || app.isSuspended
-                else -> true
-            }
-            val matchQuery = searchQuery.isEmpty() ||
-                app.appName.lowercase().contains(searchQuery) ||
-                app.packageName.lowercase().contains(searchQuery)
-            matchTab && matchQuery
-        }
-        adapter.submitList(filtered)
+        appSelector.reload()
     }
 
     private fun showAppActionDialog(app: AppInfoItem) {
