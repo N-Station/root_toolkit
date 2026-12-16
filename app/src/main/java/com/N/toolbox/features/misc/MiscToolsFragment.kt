@@ -23,7 +23,9 @@ class MiscToolsFragment : Fragment() {
     private var _binding: FragmentMiscToolsBinding? = null
     private val binding get() = _binding!!
 
-    private var selectedSimSlot = 0 // 0=SIM1, 1=SIM2, 2=双卡
+    private var selectedSimSlot = 0 // 0=SIM1, 1=SIM2
+    private var sim1Active = true
+    private var sim2Active = false
     private var rawSimIso = ""
     private var rawNetIso = ""
     private var rawOpName = ""
@@ -63,11 +65,7 @@ class MiscToolsFragment : Fragment() {
 
         binding.toggleSimSlot.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
-            selectedSimSlot = when (checkedId) {
-                R.id.btnSim2 -> 1
-                R.id.btnSimBoth -> 2
-                else -> 0
-            }
+            selectedSimSlot = if (checkedId == R.id.btnSim2) 1 else 0
             refreshTelephonyInputsForSlot()
         }
 
@@ -89,17 +87,25 @@ class MiscToolsFragment : Fragment() {
     private fun cleanProp(raw: String): String =
         raw.split(",").firstOrNull { it.isNotBlank() }?.trim() ?: ""
 
+    private fun isSimStateActive(state: String?): Boolean {
+        val s = state?.trim()?.uppercase() ?: return false
+        return s.isNotEmpty() && s != "ABSENT" && s != "UNKNOWN"
+    }
+
     private fun readSlotValue(raw: String, slot: Int): String {
-        val parts = raw.split(",").map { it.trim() }
-        return when (slot) {
-            1 -> parts.getOrElse(1) { "" }
-            2 -> parts.firstOrNull { it.isNotBlank() } ?: ""
-            else -> parts.getOrElse(0) { "" }
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val parts = trimmed.split(",").map { it.trim() }
+        if (parts.size == 1) {
+            return if (slot == 0) parts[0] else ""
         }
+        return parts.getOrElse(slot) { "" }
     }
 
     private fun mergeSlotValue(raw: String, slot: Int, newVal: String): String {
-        if (slot == 2) return "$newVal,$newVal"
+        if (!sim2Active && slot == 0 && !raw.contains(",")) {
+            return newVal
+        }
         val parts = raw.split(",").map { it.trim() }.toMutableList()
         while (parts.size <= slot) parts.add("")
         parts[slot] = newVal
@@ -135,9 +141,29 @@ class MiscToolsFragment : Fragment() {
             val btMac = cleanProp(ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address"))
             binding.etBtMac.setText(btMac)
 
+            val simStateRaw = ToolboxKit.execShell("getprop gsm.sim.state", log = false).output.trim()
             rawSimIso = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
             rawNetIso = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
             rawOpName = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
+
+            val states = simStateRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (states.isNotEmpty()) {
+                sim1Active = isSimStateActive(states.getOrNull(0))
+                sim2Active = states.size > 1 && isSimStateActive(states.getOrNull(1))
+            } else {
+                sim1Active = readSlotValue(rawSimIso, 0).isNotEmpty() || readSlotValue(rawOpName, 0).isNotEmpty()
+                sim2Active = readSlotValue(rawSimIso, 1).isNotEmpty() || readSlotValue(rawOpName, 1).isNotEmpty()
+            }
+
+            binding.btnSim1.isEnabled = sim1Active || (!sim1Active && !sim2Active)
+            binding.btnSim2.isEnabled = sim2Active
+            if (!sim1Active && sim2Active) {
+                selectedSimSlot = 1
+                binding.toggleSimSlot.check(R.id.btnSim2)
+            } else {
+                selectedSimSlot = 0
+                binding.toggleSimSlot.check(R.id.btnSim1)
+            }
 
             refreshTelephonyInputsForSlot()
 

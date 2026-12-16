@@ -153,6 +153,25 @@ object ToolboxKit {
         return if (res.success && out.isNotBlank() && out != "null") out else ""
     }
 
+    /** 读取当前系统定位 (GPS) 总开关状态 */
+    fun isLocationEnabled(context: Context): Boolean {
+        return try {
+            val lm = context.getSystemService(android.location.LocationManager::class.java)
+            lm.isLocationEnabled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 开启或关闭系统定位 (GPS)：兼容 Android 11-17 cmd location 与 location_mode */
+    suspend fun setLocationEnabled(context: Context, enabled: Boolean): Boolean {
+        val stateStr = if (enabled) "true" else "false"
+        val modeVal = if (enabled) "3" else "0"
+        val cmdRes = execShell("cmd location set-location-enabled $stateStr", log = false)
+        val putOk = putSecureSetting(context, "location_mode", modeVal)
+        return cmdRes.success || putOk
+    }
+
     /** 读取 Settings.Secure */
     suspend fun readSecureSetting(context: Context, key: String): String {
         val direct = try {

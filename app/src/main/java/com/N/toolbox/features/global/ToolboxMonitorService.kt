@@ -213,17 +213,13 @@ class ToolboxMonitorService : Service() {
                             }
                         }
                         if (matched.autoEnableGps) {
-                            val curLoc = ToolboxKit.readSecureSetting(
-                                this@ToolboxMonitorService,
-                                "location_mode"
-                            )
-                            if (curLoc.isBlank() || curLoc == "0") {
-                                didEnableGps = true
-                                ToolboxKit.putSecureSetting(
-                                    this@ToolboxMonitorService,
-                                    "location_mode",
-                                    "3"
-                                )
+                            val gpsOn = ToolboxKit.isLocationEnabled(this@ToolboxMonitorService)
+                            if (!gpsOn) {
+                                val ok = ToolboxKit.setLocationEnabled(this@ToolboxMonitorService, true)
+                                didEnableGps = ok
+                                if (!ok) {
+                                    ToolboxKit.logFeatureError("自动开启GPS", "cmd location / location_mode 写入失败")
+                                }
                             }
                         }
                     }
@@ -238,7 +234,7 @@ class ToolboxMonitorService : Service() {
             ToolboxKit.putSystemSetting(this, "screen_brightness_mode", "1")
         }
         if (didEnableGps) {
-            ToolboxKit.putSecureSetting(this, "location_mode", "0")
+            ToolboxKit.setLocationEnabled(this, false)
         }
         if (modifiedSchedulerForApp) {
             SchedulerEngine.applyMode(this, SchedulerMode.BALANCE)

@@ -230,13 +230,7 @@
                         android:layout_weight="1"
                         android:text="SIM 2" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSimBoth"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="双卡" />
+
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <com.google.android.material.textfield.TextInputLayout

@@ -48,7 +48,9 @@ class PerfOverlayService : Service() {
     private val csvRows = mutableListOf<String>()
 
     private var lastSfFlips: Long = -1L
-    private var lastSfTimeMs: Long = 0L
+    private var lastSfTimeNs: Long = 0L
+    private var lastTargetLayer: String? = null
+    private var lastLayerPresentNs: Long = 0L
 
     private var choreoFrames = 0
     private var lastChoreoTimeMs = 0L
@@ -221,38 +223,67 @@ class PerfOverlayService : Service() {
 
     private suspend fun readRealtimeFps(recordingForeground: Boolean): Float {
         if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            // 仅在点击录制后抓取前台应用/游戏主渲染图层的实际呈现帧数
+            // 仅在点击录制后抓取前台应用/游戏主渲染图层的实际呈现帧差值（对齐系统开发者选项）
             if (recordingForeground) {
                 val fgPkg = ToolboxKit.getForegroundApp()
                 if (!fgPkg.isNullOrBlank() && fgPkg != packageName) {
                     val layersRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --list | grep -F '$fgPkg'", log = false)
                     if (layersRes.success && layersRes.output.isNotBlank()) {
-                        val candidates = layersRes.output.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                        val targetLayer = candidates.firstOrNull { it.contains("SurfaceView") && !it.contains("Background") }
+                        val candidates = layersRes.output.lines()
+                            .map { it.trim() }
+                            .filter {
+                                it.isNotEmpty() &&
+                                    !it.contains("Background for") &&
+                                    !it.contains("Bounds for") &&
+                                    !it.contains("DimLayer") &&
+                                    !it.contains("Splash Screen")
+                            }
+                        val targetLayer = candidates.firstOrNull { it.contains("SurfaceView") }
                             ?: candidates.firstOrNull { it.contains("BLAST") }
                             ?: candidates.lastOrNull()
                         if (!targetLayer.isNullOrBlank()) {
+                            if (targetLayer != lastTargetLayer) {
+                                lastTargetLayer = targetLayer
+                                lastLayerPresentNs = 0L
+                            }
                             val latRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --latency '$targetLayer'", log = false)
                             if (latRes.success && latRes.output.isNotBlank()) {
-                                val nowNs = System.nanoTime()
-                                val oneSecNs = 1_000_000_000L
-                                val count = latRes.output.lines().drop(1).count { line ->
+                                val validTimes = latRes.output.lines().drop(1).mapNotNull { line ->
                                     val cols = line.trim().split(Regex("\\s+"))
                                     if (cols.size >= 2) {
                                         val presentNs = cols[1].toLongOrNull() ?: 0L
-                                        presentNs > 0L && presentNs != Long.MAX_VALUE && (nowNs - presentNs) in 0L..oneSecNs
+                                        if (presentNs > 0L && presentNs != Long.MAX_VALUE) presentNs else null
                                     } else {
-                                        false
+                                        null
+                                    }
+                                }.sorted()
+                                if (validTimes.isNotEmpty()) {
+                                    val newestNs = validTimes.last()
+                                    val prevNs = lastLayerPresentNs
+                                    if (prevNs <= 0L) {
+                                        lastLayerPresentNs = newestNs
+                                    } else {
+                                        val newFrames = validTimes.count { it > prevNs }
+                                        if (newFrames == 0) {
+                                            return 0f
+                                        }
+                                        val dtSec = (newestNs - prevNs) / 1_000_000_000f
+                                        lastLayerPresentNs = newestNs
+                                        if (dtSec > 0.05f) {
+                                            return newFrames / dtSec
+                                        }
                                     }
                                 }
-                                return count.toFloat()
                             }
                         }
                     }
                 }
+            } else {
+                lastTargetLayer = null
+                lastLayerPresentNs = 0L
             }
 
-            // 未录制时（或前台图层不可用时）：使用 SurfaceFlinger 1013 全局帧计数差值
+            // 未录制时（或切换图层首帧）：使用 SurfaceFlinger 1013 全局帧计数差值
             val sfRes = PrivilegeManager.exec("service call SurfaceFlinger 1013", log = false)
             if (sfRes.success && sfRes.output.contains("Parcel(")) {
                 val hexWords = Regex("\\b([0-9a-fA-F]{8})\\b")
@@ -262,15 +293,15 @@ class PerfOverlayService : Service() {
                 val rawHex = if (hexWords.size >= 2 && hexWords[0] == "00000000") hexWords[1] else hexWords.firstOrNull()
                 val flips = rawHex?.toLongOrNull(16)
                 if (flips != null && flips > 0L) {
-                    val now = SystemClock.elapsedRealtime()
+                    val nowNs = SystemClock.elapsedRealtimeNanos()
                     val prevFlips = lastSfFlips
-                    val prevTime = lastSfTimeMs
+                    val prevTimeNs = lastSfTimeNs
                     lastSfFlips = flips
-                    lastSfTimeMs = now
-                    if (prevFlips >= 0L && now > prevTime) {
+                    lastSfTimeNs = nowNs
+                    if (prevFlips >= 0L && nowNs > prevTimeNs) {
                         val deltaFlips = (flips - prevFlips).coerceAtLeast(0L)
-                        val dtSec = (now - prevTime) / 1000f
-                        return (deltaFlips / dtSec).coerceAtLeast(0f)
+                        val dtSec = (nowNs - prevTimeNs) / 1_000_000_000f
+                        if (dtSec > 0.05f) return (deltaFlips / dtSec).coerceAtLeast(0f)
                     }
                     return 0f
                 }
@@ -304,6 +335,8 @@ class PerfOverlayService : Service() {
             fpsSamples.clear()
             csvRows.clear()
             csvRows.add("time,fps,cpu0_mhz,gpu_mhz,temp_c,power_w")
+            lastTargetLayer = null
+            lastLayerPresentNs = 0L
             PerfStatsHolder.setRecording(true)
             broadcastOverlayState()
         } else {

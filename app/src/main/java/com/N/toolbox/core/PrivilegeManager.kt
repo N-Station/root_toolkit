@@ -99,6 +99,9 @@ object PrivilegeManager {
     fun init(context: Context) {
         appContextRef = WeakReference(context.applicationContext)
         initShizukuListeners()
+        if (_state.value.mode == PrivilegeMode.NONE) {
+            scope.launch { refreshPrivilege() }
+        }
     }
 
     fun initShizukuListeners() {
