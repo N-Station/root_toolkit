@@ -9,11 +9,10 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/card_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="12dp">
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="14dp">
 
         <TextView
             android:layout_width="0dp"
@@ -21,20 +20,18 @@
             android:layout_weight="1"
             android:text="RootToolbox"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvPrivilegeBadge"
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipPrivilegeBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="#B71C1C"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
             android:text="检测中..."
             android:textColor="#FFFFFF"
             android:textSize="12sp"
-            android:textStyle="bold" />
+            app:chipCornerRadius="18dp"
+            app:chipStrokeWidth="0dp" />
     </LinearLayout>
 
     <FrameLayout

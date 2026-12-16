@@ -7,10 +7,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.toolbox.root.core.PrivilegeManager
 import com.toolbox.root.core.PrivilegeMode
@@ -96,8 +96,8 @@ class AppManagerFragment : Fragment() {
             "生成系统应用模块 (priv-app)",
             "生成系统应用模块 (system/app)"
         )
-        AlertDialog.Builder(requireContext())
-            .setTitle("${app.appName} (${app.packageName})")
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("${app.appName}\n${app.packageName}")
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) }
@@ -107,6 +107,7 @@ class AppManagerFragment : Fragment() {
                     4 -> buildSystemModule(app, asPrivApp = false)
                 }
             }
+            .setNegativeButton("取消", null)
             .show()
     }
 
@@ -133,7 +134,7 @@ class AppManagerFragment : Fragment() {
             AppManagerHelper.generateSystemModule(requireContext(), app, asPrivApp)
                 .onSuccess { cacheZipPath ->
                     if (PrivilegeManager.state.value.mode == PrivilegeMode.ROOT) {
-                        AlertDialog.Builder(requireContext())
+                        MaterialAlertDialogBuilder(requireContext())
                             .setTitle("模块已生成")
                             .setMessage("模块已保存至 Download/RootToolbox/modules/，是否立即通过 Root 刷入？")
                             .setPositiveButton("立即刷入") { _, _ ->

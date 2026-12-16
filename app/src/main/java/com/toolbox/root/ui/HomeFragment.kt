@@ -1,5 +1,6 @@
 package com.toolbox.root.ui
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -38,8 +39,8 @@ class HomeFragment : Fragment() {
             }
         }
 
-        binding.btnRefreshPrivilege.setOnClickListener {
-            PrivilegeManager.requestUpgrade()
+        binding.btnOpenAuth.setOnClickListener {
+            startActivity(Intent(requireContext(), AuthActivity::class.java))
         }
     }
 

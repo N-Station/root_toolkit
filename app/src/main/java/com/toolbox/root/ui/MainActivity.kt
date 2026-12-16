@@ -1,8 +1,8 @@
 package com.toolbox.root.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
@@ -43,11 +43,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        PrivilegeManager.initShizukuListeners()
+        PrivilegeManager.init(this)
         observePrivilegeState()
 
-        binding.tvPrivilegeBadge.setOnClickListener {
-            PrivilegeManager.requestUpgrade()
+        binding.chipPrivilegeBadge.setOnClickListener {
+            startActivity(Intent(this, AuthActivity::class.java))
         }
 
         binding.bottomNav.setOnItemSelectedListener { item ->
@@ -77,15 +77,16 @@ class MainActivity : AppCompatActivity() {
                 val text = if (state.provider.isNotEmpty()) {
                     "${state.mode.label} · ${state.provider}"
                 } else {
-                    state.mode.label
+                    "${state.mode.label} · 点击授权"
                 }
-                binding.tvPrivilegeBadge.text = text
-                val bgColor = when (state.mode) {
-                    PrivilegeMode.ROOT -> Color.parseColor("#1B5E20")
-                    PrivilegeMode.ADB -> Color.parseColor("#0D47A1")
-                    PrivilegeMode.NONE -> Color.parseColor("#B71C1C")
+                binding.chipPrivilegeBadge.text = text
+                val colorRes = when (state.mode) {
+                    PrivilegeMode.ROOT -> R.color.badge_root
+                    PrivilegeMode.SHIZUKU -> R.color.badge_shizuku
+                    PrivilegeMode.ADB -> R.color.badge_adb
+                    PrivilegeMode.NONE -> R.color.badge_none
                 }
-                binding.tvPrivilegeBadge.setBackgroundColor(bgColor)
+                binding.chipPrivilegeBadge.setChipBackgroundColorResource(colorRes)
             }
         }
     }

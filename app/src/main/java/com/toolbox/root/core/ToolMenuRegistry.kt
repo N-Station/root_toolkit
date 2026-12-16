@@ -34,7 +34,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "scheduler",
             title = "系统调度",
-            subtitle = "CPU 调速器切换 / 省电・均衡・性能・极速模式",
+            subtitle = "CPU 调速器切换 / 省电・均衡・性能模式",
             requiredMode = PrivilegeMode.ROOT,
             creator = { SchedulerFragment() }
         ),

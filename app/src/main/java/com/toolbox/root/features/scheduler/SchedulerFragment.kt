@@ -5,9 +5,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.toolbox.root.core.PrivilegeManager
 import com.toolbox.root.databinding.FragmentSchedulerBinding
 import kotlinx.coroutines.launch
@@ -62,11 +62,12 @@ class SchedulerFragment : Fragment() {
                 return@launch
             }
             val governors = res.output.trim().split(Regex("\\s+")).toTypedArray()
-            AlertDialog.Builder(requireContext())
+            MaterialAlertDialogBuilder(requireContext())
                 .setTitle("选择全局 CPU 调速器")
                 .setItems(governors) { _, which ->
                     applyPreset(governors[which], "true", "已应用调速器: ${governors[which]}")
                 }
+                .setNegativeButton("取消", null)
                 .show()
         }
     }
