@@ -1,2 +1,2 @@
--keep class com.toolbox.root.core.ShellUserService { *; }
--keep class com.toolbox.root.IShellService** { *; }
+-keep class com.N.toolbox.core.ShellUserService { *; }
+-keep class com.N.toolbox.IShellService** { *; }
