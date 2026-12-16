@@ -3,7 +3,9 @@ package com.N.toolbox.core
 import androidx.fragment.app.Fragment
 import com.N.toolbox.features.appmanager.AppManagerFragment
 import com.N.toolbox.features.global.GlobalSettingsFragment
+import com.N.toolbox.features.misc.MiscToolsFragment
 import com.N.toolbox.features.network.NetworkToolsFragment
+import com.N.toolbox.features.partition.PartitionBackupFragment
 import com.N.toolbox.features.perf.PerfMonitorFragment
 import com.N.toolbox.features.perf.PowerCurveFragment
 import com.N.toolbox.features.scheduler.SchedulerFragment
@@ -56,9 +58,23 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "power_curve",
             title = "充放电曲线",
-            subtitle = "实时温度功率 / 曲线 / CSV 导出",
+            subtitle = "功率与温度曲线 / CSV 导出",
             requiredMode = PrivilegeMode.NONE,
             creator = { PowerCurveFragment() }
+        ),
+        ToolMenuItem(
+            id = "partition_backup",
+            title = "分区备份",
+            subtitle = "全部分区查看 / 备份与写入镜像",
+            requiredMode = PrivilegeMode.ROOT,
+            creator = { PartitionBackupFragment() }
+        ),
+        ToolMenuItem(
+            id = "misc_tools",
+            title = "杂项",
+            subtitle = "Wi-Fi 密码 / UFS 寿命 / MAC / 运营商地区",
+            requiredMode = PrivilegeMode.ROOT,
+            creator = { MiscToolsFragment() }
         )
     )
 }

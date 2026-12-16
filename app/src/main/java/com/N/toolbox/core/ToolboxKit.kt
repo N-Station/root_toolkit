@@ -31,6 +31,12 @@ object ToolboxKit {
     suspend fun execShell(cmd: String, log: Boolean = true): ShellResult =
         PrivilegeManager.exec(cmd, log)
 
+    /** 统一功能错误日志输出：记录功能名与原始报错到日志页 */
+    fun logFeatureError(featureName: String, rawError: String?) {
+        val err = rawError?.takeIf { it.isNotBlank() } ?: "未知错误"
+        PrivilegeManager.appendLog("[$featureName] 报错: $err")
+    }
+
     /** 自我授予运行时/受保护权限（需 Shizuku 或 Root） */
     suspend fun grantSelfPermission(context: Context, permission: String): Boolean {
         if (PrivilegeManager.state.value.mode.level < PrivilegeMode.SHIZUKU.level) return false
@@ -70,25 +76,33 @@ object ToolboxKit {
         return false
     }
 
+    @Suppress("DEPRECATION")
+    private fun isAppOpAllowed(context: Context, op: String): Boolean {
+        val appOps = context.getSystemService(AppOpsManager::class.java)
+        val mode = appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
     /** 检查并自动授予 UsageStats 权限 */
     suspend fun ensureUsageStatsPermission(context: Context): Boolean {
-        val appOps = context.getSystemService(AppOpsManager::class.java)
-        val mode = appOps.unsafeCheckOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            context.packageName
-        )
-        if (mode == AppOpsManager.MODE_ALLOWED) return true
+        if (isAppOpAllowed(context, AppOpsManager.OPSTR_GET_USAGE_STATS)) return true
         if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
             execShell("appops set ${context.packageName} GET_USAGE_STATS allow")
-            val recheck = appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-            if (recheck == AppOpsManager.MODE_ALLOWED) return true
+            if (isAppOpAllowed(context, AppOpsManager.OPSTR_GET_USAGE_STATS)) return true
         }
         return false
+    }
+
+    /** 获取 SELinux 状态 */
+    suspend fun getSelinuxStatus(): String {
+        val enforce = readSysfs("/sys/fs/selinux/enforce")
+        when (enforce?.trim()) {
+            "1" -> return "Enforcing"
+            "0" -> return "Permissive"
+        }
+        val res = execShell("getenforce 2>/dev/null", log = false)
+        if (res.success && res.output.isNotBlank()) return res.output.trim()
+        return "未知"
     }
 
     /** 读取 Settings.Global */
@@ -226,10 +240,25 @@ object ToolboxKit {
     suspend fun writeSysfs(path: String, value: String): Boolean =
         execShell("echo '$value' > $path").success
 
-    /** 读取电池温度(℃)与充放电功率(W)，支持插电瞬时状态与 sysfs 回退 */
+    /** 读取电池温度(℃)与充放电功率(W)，支持 sysfs 精细温度与瞬时电流 */
     fun readBatteryTempAndPower(context: Context): Pair<Float, Float> {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val tempC = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val sysfsTemp = try {
+            val raw = File("/sys/class/power_supply/battery/temp").readText().trim().toFloatOrNull()
+            if (raw != null) {
+                when {
+                    raw > 1000f -> raw / 1000f
+                    raw > 100f -> raw / 10f
+                    else -> raw
+                }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val tempC = sysfsTemp ?: ((intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f)
+
         val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
             ?: BatteryManager.BATTERY_STATUS_UNKNOWN
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0

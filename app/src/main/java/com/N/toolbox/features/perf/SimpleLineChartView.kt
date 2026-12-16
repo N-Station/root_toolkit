@@ -21,6 +21,9 @@ class SimpleLineChartView @JvmOverloads constructor(
     private var values: List<Float> = emptyList()
     private var timestamps: List<Long> = emptyList()
     private var unit: String = ""
+    private var minYRange: Float = 0.5f
+    private var smoothCurve: Boolean = false
+
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 5f
@@ -38,11 +41,20 @@ class SimpleLineChartView @JvmOverloads constructor(
     private val path = Path()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
-    fun setData(samples: List<Float>, color: Int, unitLabel: String, timeAxisMs: List<Long> = emptyList()) {
+    fun setData(
+        samples: List<Float>,
+        color: Int,
+        unitLabel: String,
+        timeAxisMs: List<Long> = emptyList(),
+        minSpan: Float = 0.5f,
+        smooth: Boolean = false
+    ) {
         values = samples
         timestamps = timeAxisMs
         linePaint.color = color
         unit = unitLabel
+        minYRange = minSpan
+        smoothCurve = smooth
         invalidate()
     }
 
@@ -67,26 +79,43 @@ class SimpleLineChartView @JvmOverloads constructor(
             return
         }
 
-        val minVal = values.minOrNull() ?: 0f
-        val maxVal = values.maxOrNull() ?: 1f
-        val span = max(maxVal - minVal, 0.5f)
-        val yMin = minVal - span * 0.1f
-        val yMax = maxVal + span * 0.1f
-        val yRange = max(yMax - yMin, 0.5f)
+        val rawMin = values.minOrNull() ?: 0f
+        val rawMax = values.maxOrNull() ?: 1f
+        val center = (rawMin + rawMax) / 2f
+        val span = max(rawMax - rawMin, minYRange)
+        val yMin = center - span * 0.6f
+        val yMax = center + span * 0.6f
+        val yRange = max(yMax - yMin, minYRange)
 
-        path.reset()
         val count = values.size
-        values.forEachIndexed { idx, v ->
+        val pts = values.mapIndexed { idx, v ->
             val x = padLeft + (idx.toFloat() / (count - 1)) * plotW
             val norm = (v - yMin) / yRange
             val y = padTop + plotH - min(1f, max(0f, norm)) * plotH
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            x to y
+        }
+
+        path.reset()
+        path.moveTo(pts[0].first, pts[0].second)
+        if (smoothCurve && pts.size >= 3) {
+            for (i in 1 until pts.size) {
+                val (prevX, prevY) = pts[i - 1]
+                val (curX, curY) = pts[i]
+                val midX = (prevX + curX) / 2f
+                val midY = (prevY + curY) / 2f
+                path.quadTo(prevX, prevY, midX, midY)
+            }
+            path.lineTo(pts.last().first, pts.last().second)
+        } else {
+            for (i in 1 until pts.size) {
+                path.lineTo(pts[i].first, pts[i].second)
+            }
         }
         canvas.drawPath(path, linePaint)
 
         val latest = values.last()
         canvas.drawText(
-            "最新: ${"%.1f".format(latest)}$unit | 峰值: ${"%.1f".format(maxVal)}$unit",
+            "最新: ${"%.1f".format(latest)}$unit | 峰值: ${"%.1f".format(rawMax)}$unit",
             padLeft,
             24f,
             textPaint

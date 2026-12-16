@@ -1,0 +1,299 @@
+package com.N.toolbox.features.misc
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.N.toolbox.core.ToolboxKit
+import com.N.toolbox.databinding.FragmentMiscToolsBinding
+import kotlinx.coroutines.launch
+
+class MiscToolsFragment : Fragment() {
+    private var _binding: FragmentMiscToolsBinding? = null
+    private val binding get() = _binding!!
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentMiscToolsBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        loadInitialValues()
+
+        binding.btnReadUfs.setOnClickListener { readUfsHealth() }
+        binding.btnViewWifi.setOnClickListener { showSavedWifiPasswords() }
+
+        binding.btnApplyWifiMac.setOnClickListener { applyWifiMac() }
+        binding.btnResetWifiMac.setOnClickListener { resetWifiMac() }
+
+        binding.btnApplyBtMac.setOnClickListener { applyBtMac() }
+        binding.btnResetBtMac.setOnClickListener { resetBtMac() }
+
+        binding.btnApplyTelephony.setOnClickListener { applyTelephonyProps() }
+        binding.btnResetTelephony.setOnClickListener { resetTelephonyProps() }
+    }
+
+    private fun loadInitialValues() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val wifiMac = ToolboxKit.readSysfs("/sys/class/net/wlan0/address") ?: ""
+            binding.etWifiMac.setText(wifiMac)
+
+            val btMac = ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address")
+            binding.etBtMac.setText(btMac)
+
+            val simIso = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
+            val netIso = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
+            val opName = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
+
+            binding.etSimCountry.setText(simIso)
+            binding.etNetCountry.setText(netIso)
+            binding.etOperatorName.setText(opName)
+
+            val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (!prefs.contains(KEY_ORIG_SIM_ISO)) {
+                prefs.edit()
+                    .putString(KEY_ORIG_SIM_ISO, simIso)
+                    .putString(KEY_ORIG_NET_ISO, netIso)
+                    .putString(KEY_ORIG_OP_NAME, opName)
+                    .putString(KEY_ORIG_BT_MAC, btMac)
+                    .apply()
+            }
+        }
+    }
+
+    private fun readUfsHealth() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val findCmd = "dir=$(dirname $(find /sys/devices -name 'life_time_estimation_a' 2>/dev/null | head -n 1)); " +
+                "[ -d \"\$dir\" ] && echo \"\$dir|$(cat \$dir/life_time_estimation_a 2>/dev/null)|$(cat \$dir/life_time_estimation_b 2>/dev/null)|$(cat \$dir/eol_info 2>/dev/null)\""
+            val res = ToolboxKit.execShell(findCmd, log = false)
+            if (!res.success || res.output.isBlank()) {
+                ToolboxKit.logFeatureError("UFS寿命读取", res.output.ifBlank { "未找到 UFS health_descriptor 节点" })
+                binding.tvUfsHealth.text = "读取失败，详情见日志"
+                return@launch
+            }
+            val cols = res.output.trim().split("|")
+            val lifeA = parseUfsLife(cols.getOrElse(1) { "" })
+            val lifeB = parseUfsLife(cols.getOrElse(2) { "" })
+            val eol = parseUfsEol(cols.getOrElse(3) { "" })
+            binding.tvUfsHealth.text = "SLC(A): $lifeA · TLC/MLC(B): $lifeB · 状态: $eol"
+        }
+    }
+
+    private fun parseUfsLife(hexStr: String): String {
+        val code = hexStr.trim().removePrefix("0x").toIntOrNull(16) ?: return "未知($hexStr)"
+        return when (code) {
+            in 1..10 -> "已消耗 ${(code - 1) * 10}-${code * 10}%"
+            11 -> "已超出设计寿命"
+            else -> "未知($hexStr)"
+        }
+    }
+
+    private fun parseUfsEol(hexStr: String): String {
+        val code = hexStr.trim().removePrefix("0x").toIntOrNull(16) ?: return "未知"
+        return when (code) {
+            1 -> "正常"
+            2 -> "警告 (消耗达80%)"
+            3 -> "紧急 (需备份)"
+            else -> "未知($hexStr)"
+        }
+    }
+
+    private fun showSavedWifiPasswords() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val cmd = "cat /data/misc/apexdata/com.android.wifi/WifiConfigStore.xml 2>/dev/null || " +
+                "cat /data/misc/wifi/WifiConfigStore.xml 2>/dev/null || " +
+                "cat /data/misc/wifi/wpa_supplicant.conf 2>/dev/null"
+            val res = ToolboxKit.execShell(cmd, log = false)
+            if (!res.success || res.output.isBlank()) {
+                ToolboxKit.logFeatureError("查看已保存Wi-Fi", res.output.ifBlank { "无法读取 Wi-Fi 配置文件" })
+                toast("读取失败，详情见日志")
+                return@launch
+            }
+
+            val entries = mutableListOf<Pair<String, String>>()
+            val blocks = Regex("<WifiConfiguration>(.*?)</WifiConfiguration>", RegexOption.DOT_MATCHES_ALL)
+                .findAll(res.output)
+            for (b in blocks) {
+                val body = b.groupValues[1]
+                val ssid = Regex("<string name=\"SSID\">&quot;(.*?)&quot;</string>").find(body)?.groupValues?.get(1)
+                    ?: Regex("<string name=\"SSID\">\"?(.*?)\"?</string>").find(body)?.groupValues?.get(1)
+                    ?: continue
+                val psk = Regex("<string name=\"PreSharedKey\">&quot;(.*?)&quot;</string>").find(body)?.groupValues?.get(1)
+                    ?: Regex("<string name=\"PreSharedKey\">\"?(.*?)\"?</string>").find(body)?.groupValues?.get(1)
+                    ?: "无密码/开放网络"
+                entries.add(ssid to psk)
+            }
+
+            if (entries.isEmpty()) {
+                val wpaBlocks = Regex("network=\\{(.*?)\\}", RegexOption.DOT_MATCHES_ALL).findAll(res.output)
+                for (b in wpaBlocks) {
+                    val body = b.groupValues[1]
+                    val ssid = Regex("ssid=\"(.*?)\"").find(body)?.groupValues?.get(1) ?: continue
+                    val psk = Regex("psk=\"(.*?)\"").find(body)?.groupValues?.get(1) ?: "无密码"
+                    entries.add(ssid to psk)
+                }
+            }
+
+            if (entries.isEmpty()) {
+                toast("未解析到已保存 Wi-Fi")
+                return@launch
+            }
+
+            val display = entries.map { "${it.first}\n密码: ${it.second}" }.toTypedArray()
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("已保存的 Wi-Fi (${entries.size})")
+                .setItems(display) { _, idx ->
+                    val cm = requireContext().getSystemService(ClipboardManager::class.java)
+                    cm.setPrimaryClip(ClipData.newPlainText("wifi_psk", entries[idx].second))
+                    toast("已复制 ${entries[idx].first} 密码")
+                }
+                .setNegativeButton("关闭", null)
+                .show()
+        }
+    }
+
+    private fun applyWifiMac() {
+        val mac = binding.etWifiMac.text.toString().trim()
+        if (!isValidMac(mac)) {
+            toast("MAC 格式无效")
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val cmd = "svc wifi disable && sleep 1 && ip link set wlan0 address $mac && svc wifi enable"
+            val res = ToolboxKit.execShell(cmd)
+            if (res.success) {
+                toast("已修改 Wi-Fi MAC")
+            } else {
+                ToolboxKit.logFeatureError("修改Wi-Fi MAC", res.output)
+                toast("修改失败，详情见日志")
+            }
+        }
+    }
+
+    private fun resetWifiMac() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = ToolboxKit.execShell("svc wifi disable && sleep 1 && svc wifi enable")
+            if (res.success) {
+                toast("已重启 Wi-Fi 恢复默认 MAC")
+                loadInitialValues()
+            } else {
+                ToolboxKit.logFeatureError("恢复Wi-Fi MAC", res.output)
+                toast("恢复失败，详情见日志")
+            }
+        }
+    }
+
+    private fun applyBtMac() {
+        val mac = binding.etBtMac.text.toString().trim()
+        if (!isValidMac(mac)) {
+            toast("MAC 格式无效")
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ok = ToolboxKit.putSecureSetting(requireContext(), "bluetooth_address", mac)
+            val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr $mac")
+            if (ok || propRes.success) {
+                toast("已修改蓝牙 MAC")
+            } else {
+                ToolboxKit.logFeatureError("修改蓝牙 MAC", propRes.output)
+                toast("修改失败，详情见日志")
+            }
+        }
+    }
+
+    private fun resetBtMac() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val orig = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_ORIG_BT_MAC, "") ?: ""
+            val ok = if (orig.isNotBlank()) {
+                ToolboxKit.putSecureSetting(requireContext(), "bluetooth_address", orig)
+            } else {
+                true
+            }
+            val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr \"\"")
+            if (ok && propRes.success) {
+                toast("已恢复蓝牙 MAC")
+                loadInitialValues()
+            } else {
+                ToolboxKit.logFeatureError("恢复蓝牙 MAC", propRes.output)
+                toast("恢复失败，详情见日志")
+            }
+        }
+    }
+
+    private fun applyTelephonyProps() {
+        val simIso = binding.etSimCountry.text.toString().trim()
+        val netIso = binding.etNetCountry.text.toString().trim()
+        val opName = binding.etOperatorName.text.toString().trim()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val cmds = buildList {
+                if (simIso.isNotEmpty()) add("setprop gsm.sim.operator.iso-country \"$simIso\"")
+                if (netIso.isNotEmpty()) add("setprop gsm.operator.iso-country \"$netIso\"")
+                if (opName.isNotEmpty()) {
+                    add("setprop gsm.operator.alpha \"$opName\"")
+                    add("setprop gsm.sim.operator.alpha \"$opName\"")
+                }
+            }
+            if (cmds.isEmpty()) return@launch
+            val res = ToolboxKit.execShell(cmds.joinToString(" && "))
+            if (res.success) {
+                toast("已应用网络地区与运营商")
+            } else {
+                ToolboxKit.logFeatureError("修改运营商与地区", res.output)
+                toast("修改失败，详情见日志")
+            }
+        }
+    }
+
+    private fun resetTelephonyProps() {
+        val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val simIso = prefs.getString(KEY_ORIG_SIM_ISO, "") ?: ""
+        val netIso = prefs.getString(KEY_ORIG_NET_ISO, "") ?: ""
+        val opName = prefs.getString(KEY_ORIG_OP_NAME, "") ?: ""
+        viewLifecycleOwner.lifecycleScope.launch {
+            val cmd = "setprop gsm.sim.operator.iso-country \"$simIso\" && " +
+                "setprop gsm.operator.iso-country \"$netIso\" && " +
+                "setprop gsm.operator.alpha \"$opName\" && " +
+                "setprop gsm.sim.operator.alpha \"$opName\""
+            val res = ToolboxKit.execShell(cmd)
+            if (res.success) {
+                toast("已恢复默认")
+                loadInitialValues()
+            } else {
+                ToolboxKit.logFeatureError("恢复运营商与地区", res.output)
+                toast("恢复失败，详情见日志")
+            }
+        }
+    }
+
+    private fun isValidMac(mac: String): Boolean =
+        Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$").matches(mac)
+
+    private fun toast(msg: String) {
+        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+
+    companion object {
+        private const val PREFS = "misc_tools_prefs"
+        private const val KEY_ORIG_SIM_ISO = "orig_sim_iso"
+        private const val KEY_ORIG_NET_ISO = "orig_net_iso"
+        private const val KEY_ORIG_OP_NAME = "orig_op_name"
+        private const val KEY_ORIG_BT_MAC = "orig_bt_mac"
+    }
+}

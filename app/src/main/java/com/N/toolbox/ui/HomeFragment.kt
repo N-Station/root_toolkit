@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.N.toolbox.core.PrivilegeManager
+import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentHomeBinding
 import kotlinx.coroutines.launch
 
@@ -26,11 +27,10 @@ class HomeFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.tvDeviceInfo.text = buildString {
-            appendLine("型号: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("系统: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("架构: ${Build.SUPPORTED_ABIS.joinToString()}")
-            append("安全补丁: ${Build.VERSION.SECURITY_PATCH}")
+        updateDeviceInfo("读取中...")
+        viewLifecycleOwner.lifecycleScope.launch {
+            val selinux = ToolboxKit.getSelinuxStatus()
+            updateDeviceInfo(selinux)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -41,6 +41,17 @@ class HomeFragment : Fragment() {
 
         binding.btnOpenAuth.setOnClickListener {
             startActivity(Intent(requireContext(), AuthActivity::class.java))
+        }
+    }
+
+    private fun updateDeviceInfo(selinux: String) {
+        if (_binding == null) return
+        binding.tvDeviceInfo.text = buildString {
+            appendLine("型号: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("系统: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("SELinux: $selinux")
+            appendLine("架构: ${Build.SUPPORTED_ABIS.joinToString()}")
+            append("安全补丁: ${Build.VERSION.SECURITY_PATCH}")
         }
     }
 

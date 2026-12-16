@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentPowerCurveBinding
 import com.N.toolbox.features.appmanager.AppManagerHelper
 import com.N.toolbox.features.global.ToolboxMonitorService
@@ -55,8 +56,9 @@ class PowerCurveFragment : Fragment() {
                 }
             }.onSuccess {
                 Toast.makeText(requireContext(), "已导出: Download/RootToolbox/power_logs/$fileName", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(requireContext(), "导出失败: ${it.message}", Toast.LENGTH_SHORT).show()
+            }.onFailure { e ->
+                ToolboxKit.logFeatureError("充放电曲线", e.message)
+                Toast.makeText(requireContext(), "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -80,7 +82,7 @@ class PowerCurveFragment : Fragment() {
                 Triple(powers, temps, times)
             }.collect { (powers, temps, times) ->
                 binding.chartPower.setData(powers, Color.parseColor("#0D652D"), " W", times)
-                binding.chartTemp.setData(temps, Color.parseColor("#B3261E"), " ℃", times)
+                binding.chartTemp.setData(temps, Color.parseColor("#B3261E"), " ℃", times, minSpan = 2.0f, smooth = true)
             }
         }
     }

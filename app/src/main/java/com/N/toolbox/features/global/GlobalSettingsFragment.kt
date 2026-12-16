@@ -58,7 +58,7 @@ class GlobalSettingsFragment : Fragment() {
                         suppressListeners = false
                         Toast.makeText(ctx, "请允许悬浮窗权限", Toast.LENGTH_SHORT).show()
                     } else {
-                        ContextCompat.startForegroundService(ctx, Intent(ctx, PerfOverlayService::class.java))
+                        ContextCompat.startForegroundService(ctx, Intent(ctx, PerfOverlayService::class.java).putExtra(PerfOverlayService.EXTRA_FPS_ONLY, false))
                     }
                 }
             } else {

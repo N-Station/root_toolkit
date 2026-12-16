@@ -38,10 +38,10 @@ class PerfMonitorFragment : Fragment() {
                 if (PerfStatsHolder.overlayRunning.value) {
                     requireContext().stopService(Intent(requireContext(), PerfOverlayService::class.java))
                 } else {
-                    ContextCompat.startForegroundService(
-                        requireContext(),
-                        Intent(requireContext(), PerfOverlayService::class.java)
-                    )
+                    val intent = Intent(requireContext(), PerfOverlayService::class.java).apply {
+                        putExtra(PerfOverlayService.EXTRA_FPS_ONLY, true)
+                    }
+                    ContextCompat.startForegroundService(requireContext(), intent)
                 }
             }
         }
