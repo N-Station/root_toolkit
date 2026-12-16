@@ -10,7 +10,21 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Process
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.N.toolbox.features.appmanager.AppAdapter
+import com.N.toolbox.features.appmanager.AppInfoItem
+import com.N.toolbox.features.appmanager.AppManagerHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -248,11 +262,19 @@ object ToolboxKit {
     /** 获取当前前台应用包名 */
     suspend fun getForegroundApp(): String? = withContext(Dispatchers.IO) {
         if (PrivilegeManager.state.value.mode.level < PrivilegeMode.SHIZUKU.level) return@withContext null
-        val cmd = "dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity:' | head -n 1"
-        val res = execShell(cmd, log = false)
-        if (!res.success) return@withContext null
-        val match = Regex("([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)/").find(res.output)
-        match?.groupValues?.get(1)
+        val activityCmd = "dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity[:=]|ResumedActivity:' | head -n 1"
+        val activityRes = execShell(activityCmd, log = false)
+        if (activityRes.success && activityRes.output.isNotBlank()) {
+            val match = Regex("([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)/").find(activityRes.output)
+            if (match != null) return@withContext match.groupValues[1]
+        }
+        val winCmd = "dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | head -n 1"
+        val winRes = execShell(winCmd, log = false)
+        if (winRes.success && winRes.output.isNotBlank()) {
+            val match = Regex("([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)/").find(winRes.output)
+            if (match != null) return@withContext match.groupValues[1]
+        }
+        null
     }
 
     /** 持续监听前台应用变化流 */
@@ -340,5 +362,115 @@ object ToolboxKit {
             }
         }
         return 0
+    }
+
+
+    class AppSelectorHandle(
+        private val reloadAction: () -> Unit,
+        private val refilterAction: () -> Unit
+    ) {
+        fun reload() = reloadAction()
+        fun refilter() = refilterAction()
+    }
+
+    /** 全局可复用应用选择列表绑定（支持搜索、下拉刷新、进度条与自定义过滤） */
+    fun setupAppSelector(
+        context: Context,
+        scope: CoroutineScope,
+        recyclerView: RecyclerView,
+        searchInput: EditText? = null,
+        swipeRefresh: SwipeRefreshLayout? = null,
+        progressBar: View? = null,
+        baseFilter: (AppInfoItem) -> Boolean = { true },
+        onAppClick: (AppInfoItem) -> Unit
+    ): AppSelectorHandle {
+        if (recyclerView.layoutManager == null) {
+            recyclerView.layoutManager = LinearLayoutManager(context)
+        }
+        val adapter = AppAdapter(context.packageManager, scope, onAppClick)
+        recyclerView.adapter = adapter
+        var allApps: List<AppInfoItem> = emptyList()
+
+        fun applyFilter() {
+            val query = searchInput?.text?.toString()?.trim()?.lowercase().orEmpty()
+            val filtered = allApps.filter { app ->
+                val matchQuery = query.isEmpty() ||
+                    app.appName.lowercase().contains(query) ||
+                    app.packageName.lowercase().contains(query)
+                baseFilter(app) && matchQuery
+            }
+            adapter.submitList(filtered)
+        }
+
+        fun reload() {
+            if (swipeRefresh?.isRefreshing != true) {
+                progressBar?.visibility = View.VISIBLE
+            }
+            scope.launch {
+                allApps = AppManagerHelper.loadApps(context)
+                progressBar?.visibility = View.GONE
+                swipeRefresh?.isRefreshing = false
+                applyFilter()
+            }
+        }
+
+        searchInput?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                applyFilter()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        swipeRefresh?.setOnRefreshListener { reload() }
+        reload()
+        return AppSelectorHandle(::reload, ::applyFilter)
+    }
+
+    /** 全局可复用应用选择弹窗 */
+    fun showAppPickerDialog(
+        context: Context,
+        scope: CoroutineScope,
+        title: String = "选择应用",
+        baseFilter: (AppInfoItem) -> Boolean = { !it.isSystem },
+        onAppSelected: (AppInfoItem) -> Unit
+    ) {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 0)
+        }
+        val etSearch = EditText(context).apply {
+            hint = "搜索应用名或包名"
+            setPadding(24, 20, 24, 20)
+        }
+        val swipeRefresh = SwipeRefreshLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (context.resources.displayMetrics.heightPixels * 0.55f).toInt()
+            )
+        }
+        val rv = RecyclerView(context)
+        swipeRefresh.addView(rv)
+        container.addView(etSearch)
+        container.addView(swipeRefresh)
+
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        setupAppSelector(
+            context = context,
+            scope = scope,
+            recyclerView = rv,
+            searchInput = etSearch,
+            swipeRefresh = swipeRefresh,
+            baseFilter = baseFilter
+        ) { app ->
+            dialog.dismiss()
+            onAppSelected(app)
+        }
+
+        dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(title)
+            .setView(container)
+            .setNegativeButton("取消", null)
+            .show()
     }
 }
