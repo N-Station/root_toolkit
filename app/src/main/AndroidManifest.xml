@@ -55,6 +55,17 @@
                 android:value="battery_temp_power_monitor_and_vpn_dns" />
         </service>
 
+        <service
+            android:name=".features.misc.KeepScreenOnTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_keep_screen_on"
+            android:label="禁用自动熄屏"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

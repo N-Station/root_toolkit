@@ -72,7 +72,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "misc_tools",
             title = "杂项",
-            subtitle = "Wi-Fi 密码 / UFS 寿命 / MAC / 运营商地区",
+            subtitle = "Wi-Fi 密码 / UFS 寿命 / MAC / 运营商地区 / 禁用自动熄屏",
             requiredMode = PrivilegeMode.ROOT,
             creator = { MiscToolsFragment() }
         )

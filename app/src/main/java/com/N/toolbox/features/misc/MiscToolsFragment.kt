@@ -31,6 +31,7 @@ class MiscToolsFragment : Fragment() {
     private var rawSimIso = ""
     private var rawNetIso = ""
     private var rawOpName = ""
+    private var suppressKeepScreenOnListener = false
 
     private val countryPresets = listOf(
         "🇨🇳 CN",
@@ -84,6 +85,44 @@ class MiscToolsFragment : Fragment() {
 
         binding.btnApplyTelephony.setOnClickListener { applyTelephonyProps() }
         binding.btnResetTelephony.setOnClickListener { resetTelephonyProps() }
+
+        binding.swKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressKeepScreenOnListener) return@setOnCheckedChangeListener
+            toggleKeepScreenOn(isChecked)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshKeepScreenOnState()
+    }
+
+    private fun refreshKeepScreenOnState() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val timeoutMs = KeepScreenOnHelper.readCurrentTimeoutMs(requireContext())
+            val enabled = timeoutMs >= 1_000_000_000L
+            suppressKeepScreenOnListener = true
+            binding.swKeepScreenOn.isChecked = enabled
+            suppressKeepScreenOnListener = false
+            binding.tvKeepScreenOnStatus.text = KeepScreenOnHelper.formatTimeoutLabel(timeoutMs)
+        }
+    }
+
+    private fun toggleKeepScreenOn(enable: Boolean) {
+        binding.swKeepScreenOn.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ok = KeepScreenOnHelper.setEnabled(requireContext(), enable)
+            val timeoutMs = KeepScreenOnHelper.readCurrentTimeoutMs(requireContext())
+            val actualEnabled = timeoutMs >= 1_000_000_000L
+            suppressKeepScreenOnListener = true
+            binding.swKeepScreenOn.isChecked = actualEnabled
+            suppressKeepScreenOnListener = false
+            binding.tvKeepScreenOnStatus.text = KeepScreenOnHelper.formatTimeoutLabel(timeoutMs)
+            binding.swKeepScreenOn.isEnabled = true
+            if (!ok) {
+                toast("设置失败，详情见日志")
+            }
+        }
     }
 
     private fun cleanProp(raw: String): String =

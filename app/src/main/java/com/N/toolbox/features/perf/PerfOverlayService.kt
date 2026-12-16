@@ -169,12 +169,12 @@ class PerfOverlayService : Service() {
 
                 val lines = if (onlyFps) {
                     val prefix = if (rec) "● " else ""
-                    listOf("${prefix}刷新率 ${"%.0f".format(metrics.fps)}Hz")
+                    listOf("${prefix}刷新率 ${if (metrics.fps > 0f) "${"%.0f".format(metrics.fps)}Hz" else "--"}")
                 } else {
                     buildList {
                         if (cfg.showFps || (!cfg.showCpu && !cfg.showGpu && !cfg.showPower)) {
                             val prefix = if (rec) "● " else ""
-                            add("${prefix}刷新率 ${"%.0f".format(metrics.fps)}Hz")
+                            add("${prefix}刷新率 ${if (metrics.fps > 0f) "${"%.0f".format(metrics.fps)}Hz" else "--"}")
                         }
                         if (cfg.showCpu) add("CPU ${metrics.cpuMhz}MHz")
                         if (cfg.showGpu) add("GPU ${metrics.gpuMhz}MHz")
@@ -208,13 +208,13 @@ class PerfOverlayService : Service() {
      */
     @Suppress("DEPRECATION")
     private suspend fun readScreenRefreshRate(): Float {
-        if (PrivilegeManager.state.value.mode != PrivilegeMode.NONE) {
+        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
             val res = PrivilegeManager.exec(
-                "dumpsys SurfaceFlinger | grep -m1 'Physical Refresh Rate'",
+                "dumpsys SurfaceFlinger | grep -E -m1 'Physical Refresh Rate|refresh-rate'",
                 log = false
             )
             if (res.success) {
-                Regex("Physical Refresh Rate\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)")
+                Regex("(?:Physical Refresh Rate\\s*=|refresh-rate\\s*:)\\s*([0-9]+(?:\\.[0-9]+)?)")
                     .find(res.output)
                     ?.groupValues
                     ?.getOrNull(1)
