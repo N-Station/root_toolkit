@@ -17,6 +17,7 @@ import com.toolbox.root.R
 import com.toolbox.root.core.PrivilegeManager
 import com.toolbox.root.core.PrivilegeMode
 import com.toolbox.root.databinding.ActivityMainBinding
+import com.toolbox.root.features.global.ToolboxMonitorService
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -40,7 +41,11 @@ class MainActivity : AppCompatActivity() {
                 != PackageManager.PERMISSION_GRANTED
             ) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+            } else {
+                startSilentMonitorService()
             }
+        } else {
+            startSilentMonitorService()
         }
 
         PrivilegeManager.init(this)
@@ -61,6 +66,24 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             binding.bottomNav.selectedItemId = R.id.nav_toolbox
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 100 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startSilentMonitorService()
+        }
+    }
+
+    private fun startSilentMonitorService() {
+        try {
+            ContextCompat.startForegroundService(this, Intent(this, ToolboxMonitorService::class.java))
+        } catch (_: Exception) {
         }
     }
 

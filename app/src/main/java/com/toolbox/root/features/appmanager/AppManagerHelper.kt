@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.toolbox.root.core.PrivilegeManager
+import com.toolbox.root.core.PrivilegeMode
 import com.toolbox.root.core.ShellResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,26 +22,83 @@ import java.util.zip.ZipOutputStream
 
 object AppManagerHelper {
 
+    /**
+     * 读取 App 列表：
+     * 优先使用当前最高权限 (ROOT -> SHIZUKU/ADB UID 2000)，无特权时回退 Android PackageManager API
+     */
     suspend fun loadApps(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledPackages(flags)
-        }
+        val mode = PrivilegeManager.state.value.mode
 
-        packages.mapNotNull { pkg ->
+        if (mode.level >= PrivilegeMode.SHIZUKU.level) {
+            val shellApps = loadAppsViaShell(pm)
+            if (shellApps.isNotEmpty()) return@withContext shellApps
+        }
+        loadAppsViaApi(pm)
+    }
+
+    private suspend fun loadAppsViaShell(pm: PackageManager): List<AppInfoItem> {
+        val allRes = PrivilegeManager.exec("pm list packages -f -u", log = false)
+        if (!allRes.success || allRes.output.isBlank()) return emptyList()
+
+        val disabledRes = PrivilegeManager.exec("pm list packages -d", log = false)
+        val disabledSet = disabledRes.output.lines()
+            .mapNotNull { line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("package:")) trimmed.removePrefix("package:") else null
+            }.toSet()
+
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val pmMap = getInstalledPackagesCompat(pm, flags).associateBy { it.packageName }
+
+        val items = mutableListOf<AppInfoItem>()
+        allRes.output.lines().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (!line.startsWith("package:")) return@forEach
+            val body = line.removePrefix("package:")
+            val lastEq = body.lastIndexOf('=')
+            if (lastEq <= 0) return@forEach
+            val apkPath = body.substring(0, lastEq)
+            val pkgName = body.substring(lastEq + 1).trim()
+            if (pkgName.isEmpty()) return@forEach
+
+            val pkgInfo = pmMap[pkgName]
+            val appInfo = pkgInfo?.applicationInfo
+            val isSystem = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
+                ?: (apkPath.startsWith("/system") || apkPath.startsWith("/product") || apkPath.startsWith("/system_ext") || apkPath.startsWith("/vendor"))
+            val isSuspended = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SUSPENDED) != 0 } ?: false
+            val isEnabled = if (disabledSet.contains(pkgName)) false else (appInfo?.enabled ?: true)
+
+            items.add(
+                AppInfoItem(
+                    packageName = pkgName,
+                    appName = appInfo?.loadLabel(pm)?.toString() ?: pkgName,
+                    versionName = pkgInfo?.versionName ?: "1.0",
+                    versionCode = pkgInfo?.longVersionCode ?: 1L,
+                    targetSdk = appInfo?.targetSdkVersion ?: 0,
+                    isSystem = isSystem,
+                    isEnabled = isEnabled,
+                    isSuspended = isSuspended,
+                    sourceDir = appInfo?.sourceDir ?: apkPath,
+                    splitDirs = appInfo?.splitSourceDirs?.toList() ?: emptyList()
+                )
+            )
+        }
+        return items.sortedBy { it.appName.lowercase() }
+    }
+
+    private fun loadAppsViaApi(pm: PackageManager): List<AppInfoItem> {
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val packages = getInstalledPackagesCompat(pm, flags)
+        return packages.mapNotNull { pkg ->
             val appInfo = pkg.applicationInfo ?: return@mapNotNull null
             val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val isSuspended = (appInfo.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-            val vCode = pkg.longVersionCode
             AppInfoItem(
                 packageName = pkg.packageName,
                 appName = appInfo.loadLabel(pm).toString(),
                 versionName = pkg.versionName ?: "1.0",
-                versionCode = vCode,
+                versionCode = pkg.longVersionCode,
                 targetSdk = appInfo.targetSdkVersion,
                 isSystem = isSystem,
                 isEnabled = appInfo.enabled,
@@ -51,8 +109,21 @@ object AppManagerHelper {
         }.sortedBy { it.appName.lowercase() }
     }
 
+    private fun getInstalledPackagesCompat(pm: PackageManager, flags: Int) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(flags)
+        }
+
+    /** 冻结/解冻（默认使用 pm disable-user --user 0 隐藏桌面图标） */
     suspend fun setAppEnabled(pkg: String, enable: Boolean): ShellResult {
-        val cmd = if (enable) "pm enable $pkg" else "pm disable-user --user 0 $pkg"
+        val cmd = if (enable) {
+            "pm enable $pkg"
+        } else {
+            "pm disable-user --user 0 $pkg && am force-stop $pkg"
+        }
         return PrivilegeManager.exec(cmd)
     }
 
@@ -63,6 +134,64 @@ object AppManagerHelper {
             "pm unsuspend $pkg"
         }
         return PrivilegeManager.exec(cmd)
+    }
+
+    /** 卸载应用：依次尝试 pm uninstall 与 pm uninstall --user 0 */
+    suspend fun uninstallApp(pkg: String): ShellResult {
+        val direct = PrivilegeManager.exec("pm uninstall $pkg")
+        if (direct.success) return direct
+        return PrivilegeManager.exec("pm uninstall --user 0 $pkg")
+    }
+
+    /**
+     * 当 /system 为只读且常规卸载失败时，生成 Systemless 强制移除/覆盖模块 (.replace)
+     */
+    suspend fun generateForceRemoveModule(
+        context: Context,
+        app: AppInfoItem
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rawDir = File(app.sourceDir).parent
+                ?: throw IllegalStateException("无法解析 APK 所在目录: ${app.sourceDir}")
+            val modSubDir = when {
+                rawDir.startsWith("/system/") -> rawDir.removePrefix("/")
+                rawDir.startsWith("/product/") ||
+                    rawDir.startsWith("/system_ext/") ||
+                    rawDir.startsWith("/vendor/") -> "system$rawDir"
+                else -> throw IllegalStateException("非系统分区路径，请直接常规卸载: $rawDir")
+            }
+
+            val safePkg = app.packageName.replace(Regex("[^a-zA-Z0-9_]"), "_")
+            val moduleId = "rm_${safePkg}"
+            val zipFileName = "${moduleId}.zip"
+            val tempZip = File(context.cacheDir, zipFileName)
+
+            ZipOutputStream(tempZip.outputStream()).use { zos ->
+                val prop = buildString {
+                    appendLine("id=$moduleId")
+                    appendLine("name=Remove ${app.appName}")
+                    appendLine("version=${app.versionName}")
+                    appendLine("versionCode=${app.versionCode}")
+                    appendLine("author=RootToolbox")
+                    appendLine("description=Systemless force remove/override ${app.packageName} ($rawDir)")
+                }
+                addBytesToZip(zos, "module.prop", prop.toByteArray())
+
+                val customize = "#!/system/bin/sh\n" +
+                    "ui_print \"- Force removing ${app.packageName} via .replace\"\n" +
+                    "set_perm_recursive \$MODPATH/system 0 0 0755 0644\n"
+                addBytesToZip(zos, "customize.sh", customize.toByteArray())
+
+                // 放置 .replace 标记目录覆盖原 APK 目录
+                addBytesToZip(zos, "$modSubDir/.replace", ByteArray(0))
+            }
+
+            saveToDownloads(context, "RootToolbox/modules", zipFileName, "application/zip") { out ->
+                tempZip.inputStream().use { it.copyTo(out) }
+            }
+            PrivilegeManager.appendLog("生成强制移除覆盖模块: Download/RootToolbox/modules/$zipFileName")
+            tempZip.absolutePath
+        }
     }
 
     suspend fun extractApk(context: Context, app: AppInfoItem): Result<String> = withContext(Dispatchers.IO) {

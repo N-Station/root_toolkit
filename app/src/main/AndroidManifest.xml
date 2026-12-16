@@ -44,12 +44,12 @@
         </service>
 
         <service
-            android:name=".features.vpndns.VpnDnsService"
+            android:name=".features.global.ToolboxMonitorService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="vpn_private_dns_auto_toggle" />
+                android:value="battery_temp_power_monitor_and_vpn_dns" />
         </service>
 
         <provider

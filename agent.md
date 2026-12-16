@@ -1,35 +1,23 @@
-# agent.md — RootToolbox 协作与 AI Agent 开发指南
+# AI Agent 开发与协作规范 (agent.md)
 
-本文件为 AI Coding Agent 与人类协作者提供项目上下文、约束红线、构建方法与代码修改规范。
+## 1. 项目定位与技术栈
+- **项目名称**: `RootToolbox`（包名 `com.toolbox.root`）
+- **目标平台**: Android 17 (`targetSdk = 37`, `compileSdk = 36`, `minSdk = 26`)
+- **UI 风格**: 原生 Android 17 Settings Material 3 DayNight（`MaterialCardView` 22dp 圆角、`MaterialAlertDialogBuilder` 28dp 圆角、`MaterialSwitch`、可编辑 `ExposedDropdownMenu`）。
+- **构建工具**: Gradle 8.11.1 + AGP 8.9.0 + Kotlin 2.1.0 + JDK 17，单 `:app` 模块，严禁引入重型第三方框架。
 
-## 1. 项目定位与核心原则
-- **目标**：参考 Scene7 打造极简、快速、单 APK 集成的 Android Root/ADB 工具箱。
-- **单模块编译**：所有功能全部位于 `:app` 模块内，通过 `features/<name>/` 分包实现物理隔离，**禁止**引入动态插件化、反射热加载或臃肿第三方框架（如 Compose/Hilt/Retrofit/RxJava）。
-- **体积与性能**：`arm64-v8a` 单架构裁剪 + Release 开启 `isMinifyEnabled = true` 与 `isShrinkResources = true`。
+## 2. 权限与核心工具约束
+- **权限层级**: `ROOT (3) > SHIZUKU (2) > ADB (1) > NONE (0)`。
+- **APatch / KernelSU / Magisk 兼容**:
+  - 探测 Root 管理器二进制时严禁使用 `which a b c`（任意一个不存在会返回非 0 退出码），必须使用 `command -v apd ksud magisk 2>/dev/null || true`。
+  - 每次刷新权限前重置失效的 `su` 进程句柄，确保在 Shizuku 已授权时后开启 APatch Root 仍能正确升级为 `ROOT`。
+- **全局函数复用 (`ToolboxKit`)**:
+  - 所有 Shell 命令、自我权限授予（`appops` / `pm grant`）、前台应用监听、sysfs 读写、电池温功耗读取必须优先调用 `ToolboxKit` 中的全局封装函数，禁止在 Fragment/Service 中重复造轮子。
+- **菜单分级**:
+  - 菜单项不显示“最低需求”文本；权限不足时直接置灰（`alpha = 0.45f`）并禁用点击。
 
-## 2. 构建与 CI 关键约定
-- `compileSdk = 36`，`targetSdk = 37`（Android 17），`minSdk = 28`。
-- **为什么 `compileSdk` 设为 `36`**：GitHub Actions `ubuntu-latest` 当前将 API 37 发布为 `platforms;android-37.0`，AGP 8.9.0 的 `checkDebugAarMetadata` 在解析 `37.0` 时会报错；保持 `compileSdk = 36` + `targetSdk = 37` 可在 CI 与本地稳定编译，同时完整启用 Android 17 运行时行为。
-- 推送至 `main` 会自动触发 `.github/workflows/build.yml` 产出 `RootToolbox-debug` 与 `RootToolbox-release-unsigned` APK。
-
-## 3. 权限系统架构 (`core/PrivilegeManager.kt`)
-- **四级权限模型**（优先级：`ROOT > SHIZUKU > ADB > NONE`）：
-  1. `ROOT`：常驻 `su` 守护管道（自动探测 APatch / KernelSU / Magisk）。
-     - **重要红线**：探测命令末尾必须保证返回码为 `0`（例如 `command -v apd ksud magisk 2>/dev/null || true`），绝不可使用可能返回 `1` 的 `which` 直接作为 `su` 检测成功条件，否则在 APatch 等单一管理器环境下会误判为无 Root。
-  2. `SHIZUKU`：通过 `IShellService.aidl` + `ShellUserService` 绑定 UID 2000 通道。
-  3. `ADB`：通过 `adb shell pm grant com.toolbox.root android.permission.WRITE_SECURE_SETTINGS` 授权后，直接调用 `Settings.Global` 读写系统设置（用于 NTP、去感叹号、私人 DNS）。
-  4. `NONE`：仅基础只读功能。
-- **授权入口**：独立页面 `ui/AuthActivity.kt`（三按钮：Root、Shizuku、ADB 命令/脚本）。
-- **调用规范**：所有功能模块必须通过 `PrivilegeManager.exec(...)` 执行命令，禁止私自 `Runtime.exec("su")`。
-
-## 4. UI / UX 规范（Android 17 设置风格）
-- **主题**：继承 `Theme.Material3.DayNight.NoActionBar`，使用 `values/colors.xml` 与 `values-night/colors.xml` 的语义化色调。
-- **卡片**：列表与分组统一使用 `MaterialCardView`（`cardCornerRadius="20dp"~"24dp"`，`cardElevation="0dp"`，`strokeWidth="0dp"`）。
-- **弹窗**：一律使用 `MaterialAlertDialogBuilder`（已配置 28dp 圆角主题），禁止使用旧版 `android.app.AlertDialog` 或 `androidx.appcompat.app.AlertDialog`。
-- **Edge-to-Edge**：Activity 必须调用 `enableEdgeToEdge()` 并处理 `WindowInsetsCompat.Type.systemBars()`。
-
-## 5. 新增功能模块 Checklist
-1. 在 `features/<module>/` 下创建 `Fragment` 与 `res/layout/fragment_<module>.xml`。
-2. 如需后台常驻（如浮窗、网络监听），在 `AndroidManifest.xml` 中声明 `android:foregroundServiceType="specialUse"` 及 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`。
-3. 在 `core/ToolMenuRegistry.kt` 中追加 `ToolMenuItem`。
-4. 修改后确认本地或 GitHub Actions `gradle assembleDebug assembleRelease` 通过。
+## 3. 功能与安全约束
+- **网络服务器**: 禁止使用非自由或中国大陆默认服务器（小米 NTP/网络检测可选源除外）。默认预设使用 Cloudflare / Pool NTP / Google / V2EX / Quad9。
+- **App 管理**: 优先使用最高权限（`pm list packages -f -u`）读取列表；冻结使用 `pm disable-user --user 0` 隐藏图标；系统应用卸载失败时生成 `.replace` Systemless 覆盖模块。
+- **VPN 私人 DNS 联动**: 位于全局子菜单（`GlobalSettingsFragment`），VPN 连接时必须先读取并保存系统原 `private_dns_mode` 和 `private_dns_specifier`，断开后按原状态恢复。
+- **CI 验证要求**: 每次修改后必须推送至 `main` 分支并通过 GitHub Actions 验证 `RootToolbox-debug` 与 `RootToolbox-release-unsigned` 两个 APK 产物构建成功。

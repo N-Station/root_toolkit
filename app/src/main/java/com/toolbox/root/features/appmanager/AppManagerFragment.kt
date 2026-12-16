@@ -90,8 +90,9 @@ class AppManagerFragment : Fragment() {
 
     private fun showAppActionDialog(app: AppInfoItem) {
         val actions = arrayOf(
-            if (app.isSuspended) "解冻 (Unsuspend)" else "冻结 (Suspend + ForceStop)",
-            if (app.isEnabled) "停用 (Disable)" else "启用 (Enable)",
+            if (app.isEnabled) "冻结并隐藏图标 (pm disable)" else "解冻并恢复图标 (pm enable)",
+            if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)",
+            "卸载应用 (失败时生成系统覆盖移除模块)",
             "提取 APK 到下载目录",
             "生成系统应用模块 (priv-app)",
             "生成系统应用模块 (system/app)"
@@ -100,11 +101,52 @@ class AppManagerFragment : Fragment() {
             .setTitle("${app.appName}\n${app.packageName}")
             .setItems(actions) { _, which ->
                 when (which) {
-                    0 -> runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) }
-                    1 -> runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) }
-                    2 -> extractApk(app)
-                    3 -> buildSystemModule(app, asPrivApp = true)
-                    4 -> buildSystemModule(app, asPrivApp = false)
+                    0 -> runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) }
+                    1 -> runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) }
+                    2 -> confirmAndUninstall(app)
+                    3 -> extractApk(app)
+                    4 -> buildSystemModule(app, asPrivApp = true)
+                    5 -> buildSystemModule(app, asPrivApp = false)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun confirmAndUninstall(app: AppInfoItem) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("确认卸载 ${app.appName}？")
+            .setMessage("将优先尝试 pm uninstall 与 pm uninstall --user 0；若因系统分区只读失败，将自动生成 Systemless 覆盖移除模块。")
+            .setPositiveButton("卸载") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val res = AppManagerHelper.uninstallApp(app.packageName)
+                    if (res.success) {
+                        toast("卸载成功")
+                        reloadApps()
+                    } else {
+                        handleUninstallFallback(app, res.output)
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun handleUninstallFallback(app: AppInfoItem, errorOut: String) {
+        if (!app.isSystem) {
+            toast("卸载失败: $errorOut")
+            return
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("常规卸载失败")
+            .setMessage("系统分区可能为只读 (RO)，是否生成 Systemless 强制覆盖移除模块 (.replace)？\n\n原因: $errorOut")
+            .setPositiveButton("生成覆盖模块") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    AppManagerHelper.generateForceRemoveModule(requireContext(), app)
+                        .onSuccess { cacheZipPath ->
+                            promptFlashIfRoot(cacheZipPath, "覆盖移除模块已生成")
+                        }
+                        .onFailure { toast("生成失败: ${it.message}") }
                 }
             }
             .setNegativeButton("取消", null)
@@ -133,23 +175,27 @@ class AppManagerFragment : Fragment() {
             toast("正在打包模块...")
             AppManagerHelper.generateSystemModule(requireContext(), app, asPrivApp)
                 .onSuccess { cacheZipPath ->
-                    if (PrivilegeManager.state.value.mode == PrivilegeMode.ROOT) {
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle("模块已生成")
-                            .setMessage("模块已保存至 Download/RootToolbox/modules/，是否立即通过 Root 刷入？")
-                            .setPositiveButton("立即刷入") { _, _ ->
-                                viewLifecycleOwner.lifecycleScope.launch {
-                                    val res = AppManagerHelper.flashModuleViaRoot(cacheZipPath)
-                                    toast(if (res.success) "刷入成功，重启生效" else "刷入失败: ${res.output}")
-                                }
-                            }
-                            .setNegativeButton("仅保存", null)
-                            .show()
-                    } else {
-                        toast("模块已保存至 Download/RootToolbox/modules/")
-                    }
+                    promptFlashIfRoot(cacheZipPath, "模块已生成")
                 }
                 .onFailure { toast("生成失败: ${it.message}") }
+        }
+    }
+
+    private fun promptFlashIfRoot(cacheZipPath: String, title: String) {
+        if (PrivilegeManager.state.value.mode == PrivilegeMode.ROOT) {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setMessage("模块已保存至 Download/RootToolbox/modules/，是否立即通过 Root 刷入？")
+                .setPositiveButton("立即刷入") { _, _ ->
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val res = AppManagerHelper.flashModuleViaRoot(cacheZipPath)
+                        toast(if (res.success) "刷入成功，重启生效" else "刷入失败: ${res.output}")
+                    }
+                }
+                .setNegativeButton("仅保存", null)
+                .show()
+        } else {
+            toast("模块已保存至 Download/RootToolbox/modules/")
         }
     }
 

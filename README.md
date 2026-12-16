@@ -1,38 +1,28 @@
 # RootToolbox
 
-面向 **Android 17（API 37）** 优先适配的极简高性能 Root / ADB 工具箱，参考 Scene7 的交互与定位，采用单模块原生架构、R8 全量压缩与 `arm64-v8a` 单架构裁剪，兼顾小体积与极速响应。
+面向 Android 17（`targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，零臃肿依赖、极速冷启动。
 
-## 核心特性
+## 核心功能
 
-- **主进程权限状态上报**：实时探测并展示当前工作模式：
-  - `ROOT`：常驻 `su` 守护管道（自动识别 KernelSU / APatch / Magisk），毫秒级执行命令，避免反复 `fork su`。
-  - `ADB (Shizuku)`：基于 Shizuku `UserService` AIDL 通道（UID 2000），无需 Root 即可使用大部分系统设置与应用管理功能。
-  - `无权限`：基础只读模式，支持查看设备信息与软件列表。
-- **极致轻量化**：纯 View + ViewBinding + 精简协程，无重型依赖，Release 包启用 R8 混淆与资源收缩。
-- **即开即用菜单**：顶部权限状态徽章 + 底部导航（概览 / 工具箱 / 日志），内置执行历史与错误追踪。
+- **独立授权中心（`AuthActivity`）**：支持 **Root**（Magisk / KernelSU / APatch）、**Shizuku**（Binder/UserService）、**ADB**（一键复制/执行 `pm grant` 与 `appops` 命令）三级权限自适应与热刷新。
+- **全局开关与静音监控（`GlobalSettingsFragment` + `ToolboxMonitorService`）**：
+  - 启动即开启 `IMPORTANCE_LOW` 静音通知，实时显示当前电池温度（℃）与充放电功率（`W`，负值 `-` 表示放电）。
+  - **性能浮窗显示定制**：独立开关控制 CPU 频率、GPU 频率、FPS、充放电功率的浮窗显示。
+  - **VPN 自动开关私人 DNS**：VPN 连接前自动读取并保存系统原 `private_dns_mode` 与 `private_dns_specifier`，断开后自动恢复。
+- **App 管理（`AppManagerFragment`）**：
+  - 优先按最高可用权限（`ROOT` → `SHIZUKU/ADB UID 2000` → `PackageManager` API）读取应用列表。
+  - 冻结默认使用 `pm disable-user --user 0`（隐藏桌面图标），支持解冻、暂停、APK/APKS 提取。
+  - 支持卸载应用；当 `/system` 为只读（RO）且常规卸载不可用时，自动生成 Systemless 覆盖移除模块（`.replace`）并支持 Root 一键刷入。
+- **网络检测服务器设置（`NetworkToolsFragment`）**：
+  - 采用可编辑下拉菜单，默认使用全球可访问的非中国大陆自由/无日志服务器（Cloudflare、Pool NTP、Google、V2EX、Quad9），并保留可选小米源。
+- **系统调度（`SchedulerFragment`）**：
+  - 自动扫描并联动第三方调度模块（`uperf`、`uperfgt`、`/data/powercfg.sh`、`fas-rs` 等），支持省电/均衡/性能/极速四档切换与 **手动模式**（按 CPU 集群与 GPU 节点设置频率与调速器）。
+- **帧率记录与充放电曲线（`PerfMonitorFragment` + `PerfOverlayService`）**：
+  - 默认浮窗为紧凑 FPS 胶囊，点击即可开始/停止录帧，自动绘制帧率曲线与充放电功率曲线，并支持导出 CSV 到 `Download/RootToolbox/`。
 
-## 已内置功能
+## 权限矩阵与菜单分级
 
-1. **App 管理**
-   - 软件列表：按用户、系统、已冻结/停用、全部多标签筛选，支持应用名/包名实时搜索与图标懒加载缓存。
-   - 冻结与停用：支持 `pm suspend + am force-stop` 冻结，以及 `pm disable-user --user 0` 停用与启用。
-   - APK 提取：自动识别单 APK 与 Split APKs，分别导出为 `.apk` 或 `.apks` 至 `Download/RootToolbox/apks/`。
-   - 转系统应用模块：自动生成 Magisk / KernelSU / APatch 通用 Systemless 模块 ZIP（自动解压 `arm64-v8a` 原生 `.so` 库，并在 `priv-app` 模式下自动扫描并生成 `privapp-permissions-<pkg>.xml` 白名单），Root 模式下支持一键刷入。
-2. **NTP 与去感叹号（网络优化）**
-   - 一键切换阿里云、腾讯云或自定义 NTP 时间服务器。
-   - 一键切换小米/华为 Captive Portal 检测源，或关闭网络检测彻底去除 Wi-Fi/信号感叹号。
-3. **系统调度**
-   - 实时查看各 CPU 核心当前调速器与频率。
-   - 支持省电、均衡（`schedutil`）、性能（`performance`）一键切换及自定义调速器选择。
-4. **浮窗性能面板 & 帧率记录**
-   - 可拖拽半透明浮窗，实时显示 FPS、CPU0 频率、电池温度与实时功耗（W）。
-   - 支持一键录制帧率并导出 CSV 至 `Download/RootToolbox/fps_logs/`，自动统计 Avg FPS、1% Low、Min/Max。
-5. **VPN 自动开关私人 DNS**
-   - 前台服务监听 `TRANSPORT_VPN` 网络状态：VPN 连接时自动关闭 `private_dns_mode`，断开后自动恢复为「自动」或预设的 DoT 主机名。
-
-## 构建与部署
-
-- **GitHub Actions 自动构建**：推送代码至 `main` / `master` 分支或手动触发 `workflow_dispatch`，即可在 Actions Artifacts 中下载 `RootToolbox-debug` 与 `RootToolbox-release-unsigned` APK。
-- **本地构建**：使用 Android Studio（安装 Android 17 / API 37 SDK 与 JDK 17）打开根目录，执行 `gradle assembleDebug` 即可。
-
-更多开发规范与模块扩展方式请参阅 [开发文档与规范 (README_DEV.md)](README_DEV.md)。
+功能菜单不再展示“最低需求”文本，当当前权限不足时自动置灰并禁用点击：
+- **无需特权**：全局开关与性能浮窗、App 列表读取与提取、帧率/充放电曲线查看
+- **ADB（UID 2000 / `WRITE_SECURE_SETTINGS`）**：网络检测服务器设置、VPN 自动开关私人 DNS、自我授权悬浮窗/UsageStats
+- **Root**：系统调度模块联动与手动定频、Systemless 模块刷入、强制卸载系统应用

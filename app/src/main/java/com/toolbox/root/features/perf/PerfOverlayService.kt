@@ -5,19 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.BatteryManager
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.LinearLayout
 import android.widget.TextView
 import com.toolbox.root.core.PrivilegeManager
 import com.toolbox.root.core.PrivilegeMode
+import com.toolbox.root.core.ToolboxKit
 import com.toolbox.root.features.appmanager.AppManagerHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +36,7 @@ import kotlin.math.abs
 class PerfOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var wm: WindowManager
-    private var rootView: LinearLayout? = null
-    private lateinit var tvMetrics: TextView
-    private lateinit var tvRecordBtn: TextView
+    private var tvOverlay: TextView? = null
     private var loopJob: Job? = null
 
     private val fpsSamples = mutableListOf<Float>()
@@ -50,6 +47,7 @@ class PerfOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         startForeground(2001, buildNotification())
+        PerfStatsHolder.loadConfig(this)
         PerfStatsHolder.setOverlayRunning(true)
         setupOverlay()
         startSamplingLoop()
@@ -65,28 +63,18 @@ class PerfOverlayService : Service() {
 
     private fun setupOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(200, 18, 22, 28))
-            setPadding(24, 16, 24, 16)
+        val bg = GradientDrawable().apply {
+            setColor(Color.argb(190, 18, 22, 28))
+            cornerRadius = 24f
         }
 
-        tvMetrics = TextView(this).apply {
+        val view = TextView(this).apply {
+            background = bg
             setTextColor(Color.WHITE)
-            textSize = 12f
-            text = "FPS: --\nCPU: -- MHz\n温度: --℃ | 功耗: --W"
-        }
-
-        tvRecordBtn = TextView(this).apply {
-            setTextColor(Color.parseColor("#64B5F6"))
             textSize = 11f
-            setPadding(0, 8, 0, 0)
-            text = "[● 开始录制帧率]"
-            setOnClickListener { toggleRecording() }
+            setPadding(20, 10, 20, 10)
+            text = "FPS --"
         }
-
-        container.addView(tvMetrics)
-        container.addView(tvRecordBtn)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -96,57 +84,79 @@ class PerfOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 180
+            x = 32
+            y = 140
         }
 
         var initX = 0
         var initY = 0
         var touchX = 0f
         var touchY = 0f
-        container.setOnTouchListener { _, event ->
+        var moved = false
+        view.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initX = params.x
                     initY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
-                    false
+                    moved = false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = initX + (event.rawX - touchX).toInt()
-                    params.y = initY + (event.rawY - touchY).toInt()
-                    wm.updateViewLayout(container, params)
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+                    if (abs(dx) > 6 || abs(dy) > 6) moved = true
+                    params.x = initX + dx
+                    params.y = initY + dy
+                    wm.updateViewLayout(view, params)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) toggleRecording()
                     true
                 }
                 else -> false
             }
         }
 
-        rootView = container
-        wm.addView(container, params)
+        tvOverlay = view
+        wm.addView(view, params)
     }
 
     private fun startSamplingLoop() {
         loopJob = scope.launch {
             while (isActive) {
-                val (fps, cpuMhz, tempC, powerW) = withContext(Dispatchers.IO) {
-                    val fpsVal = readCurrentFps()
-                    val cpuVal = readCpu0Mhz()
-                    val (t, w) = readBatteryMetrics()
-                    Quad(fpsVal, cpuVal, t, w)
+                val cfg = PerfStatsHolder.overlayConfig.value
+                val rec = PerfStatsHolder.isRecording.value
+
+                val metrics = withContext(Dispatchers.IO) {
+                    val fpsVal = if (cfg.showFps || rec) readCurrentFps() else 0f
+                    val cpuVal = if (cfg.showCpu) readCpu0Mhz() else 0
+                    val gpuVal = if (cfg.showGpu) ToolboxKit.readGpuFreqMhz() else 0
+                    val (tempC, powerW) = ToolboxKit.readBatteryTempAndPower(this@PerfOverlayService)
+                    Sample(fpsVal, cpuVal, gpuVal, tempC, powerW)
                 }
 
-                tvMetrics.text = String.format(
-                    Locale.US,
-                    "FPS: %.1f\nCPU0: %d MHz\n电池: %.1f℃ | %.2f W",
-                    fps, cpuMhz, tempC, powerW
-                )
+                val lines = buildList {
+                    if (cfg.showFps || (!cfg.showCpu && !cfg.showGpu && !cfg.showPower)) {
+                        val prefix = if (rec) "● " else ""
+                        add("${prefix}FPS ${"%.0f".format(metrics.fps)}")
+                    }
+                    if (cfg.showCpu) add("CPU ${metrics.cpuMhz}MHz")
+                    if (cfg.showGpu) add("GPU ${metrics.gpuMhz}MHz")
+                    if (cfg.showPower) add("${"%.2f".format(metrics.powerW)}W")
+                }
 
-                if (PerfStatsHolder.isRecording.value && fps > 0f) {
-                    fpsSamples.add(fps)
+                tvOverlay?.apply {
+                    text = lines.joinToString("\n")
+                    setTextColor(if (rec) Color.parseColor("#FF8A80") else Color.WHITE)
+                }
+
+                if (rec && metrics.fps > 0f) {
+                    fpsSamples.add(metrics.fps)
                     val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-                    csvRows.add("$ts,$fps,$cpuMhz,$tempC,$powerW")
+                    csvRows.add("$ts,${metrics.fps},${metrics.cpuMhz},${metrics.gpuMhz},${metrics.tempC},${metrics.powerW}")
                 }
 
                 delay(1000)
@@ -159,14 +169,10 @@ class PerfOverlayService : Service() {
         if (!currentlyRecording) {
             fpsSamples.clear()
             csvRows.clear()
-            csvRows.add("time,fps,cpu0_mhz,temp_c,power_w")
+            csvRows.add("time,fps,cpu0_mhz,gpu_mhz,temp_c,power_w")
             PerfStatsHolder.setRecording(true)
-            tvRecordBtn.text = "[■ 停止并保存帧率]"
-            tvRecordBtn.setTextColor(Color.parseColor("#EF5350"))
         } else {
             PerfStatsHolder.setRecording(false)
-            tvRecordBtn.text = "[● 开始录制帧率]"
-            tvRecordBtn.setTextColor(Color.parseColor("#64B5F6"))
             saveRecordedFps()
         }
     }
@@ -197,14 +203,14 @@ class PerfOverlayService : Service() {
             }
 
             PerfStatsHolder.updateSummary(
-                FpsRecordSummary(fileName, samples.size, avg, min, max, low1)
+                FpsRecordSummary(fileName, samples.size, avg, min, max, low1),
+                samples
             )
             PrivilegeManager.appendLog("帧率录制已保存: $fileName (Avg ${"%.1f".format(avg)} FPS)")
         }
     }
 
     private suspend fun readCurrentFps(): Float {
-        // 1. 尝试直接读取内核 DRM FPS 节点 (Root/部分设备可直接读取)
         val drmPaths = listOf(
             "/sys/class/drm/sde-crtc-0/measured_fps",
             "/sys/class/graphics/fb0/measured_fps"
@@ -222,15 +228,16 @@ class PerfOverlayService : Service() {
             }
         }
 
-        // 2. 通过 Root / Shizuku 读取 SurfaceFlinger 或系统刷新率
         if (PrivilegeManager.state.value.mode != PrivilegeMode.NONE) {
-            val res = PrivilegeManager.exec("cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null || dumpsys display | grep -m1 'mActiveSfDisplayMode' || true", log = false)
+            val res = PrivilegeManager.exec(
+                "cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null || dumpsys display | grep -m1 'mActiveSfDisplayMode' || true",
+                log = false
+            )
             Regex("fps[=:\\s]+([0-9]+\\.?[0-9]*)").find(res.output)?.groupValues?.get(1)?.toFloatOrNull()?.let {
                 if (it > 0f) return it
             }
         }
 
-        // 3. 兜底使用当前屏幕刷新率
         return try {
             @Suppress("DEPRECATION")
             wm.defaultDisplay.refreshRate
@@ -248,27 +255,17 @@ class PerfOverlayService : Service() {
         }
     }
 
-    private fun readBatteryMetrics(): Pair<Float, Float> {
-        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val temp = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
-        val ua = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3800) ?: 3800
-        val watts = abs(ua / 1_000_000f) * (mv / 1000f)
-        return temp to watts
-    }
-
     private fun buildNotification(): Notification {
         val channelId = "perf_overlay_ch"
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
-                NotificationChannel(channelId, "性能浮窗监控", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(channelId, "性能浮窗", NotificationManager.IMPORTANCE_LOW)
             )
         }
         return Notification.Builder(this, channelId)
-            .setContentTitle("性能面板运行中")
-            .setContentText("正在实时监测 FPS、温度与功耗")
+            .setContentTitle("性能浮窗运行中")
+            .setContentText("点击浮窗可开始或停止录制帧率")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
     }
@@ -276,7 +273,7 @@ class PerfOverlayService : Service() {
     override fun onDestroy() {
         loopJob?.cancel()
         scope.cancel()
-        rootView?.let {
+        tvOverlay?.let {
             try {
                 wm.removeView(it)
             } catch (_: Exception) {
@@ -287,7 +284,7 @@ class PerfOverlayService : Service() {
         super.onDestroy()
     }
 
-    private data class Quad(val fps: Float, val cpuMhz: Int, val tempC: Float, val powerW: Float)
+    private data class Sample(val fps: Float, val cpuMhz: Int, val gpuMhz: Int, val tempC: Float, val powerW: Float)
 
     companion object {
         const val ACTION_TOGGLE_RECORD = "com.toolbox.root.TOGGLE_RECORD"
