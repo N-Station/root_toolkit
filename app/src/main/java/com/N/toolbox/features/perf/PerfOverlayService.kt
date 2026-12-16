@@ -214,7 +214,44 @@ class PerfOverlayService : Service() {
         val maxFps = getMaxDisplayRefreshRate()
 
         if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            // 1. SurfaceFlinger 1013 帧计数差值
+            // 1. Scene 同款：定位前台应用/游戏主渲染图层，读取 SurfaceFlinger --latency <layer>
+            val fgPkg = ToolboxKit.getForegroundApp()
+            if (!fgPkg.isNullOrBlank() && fgPkg != packageName) {
+                val layersRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --list | grep -F '$fgPkg'", log = false)
+                if (layersRes.success && layersRes.output.isNotBlank()) {
+                    val candidates = layersRes.output.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    val targetLayer = candidates.firstOrNull { it.contains("SurfaceView") && !it.contains("Background") }
+                        ?: candidates.firstOrNull { it.contains("BLAST") }
+                        ?: candidates.lastOrNull()
+                    if (!targetLayer.isNullOrBlank()) {
+                        val latRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --latency '$targetLayer'", log = false)
+                        if (latRes.success && latRes.output.isNotBlank()) {
+                            val nowNs = System.nanoTime()
+                            val windowNs = 1_200_000_000L
+                            val times = latRes.output.lines().drop(1).mapNotNull { line ->
+                                val cols = line.trim().split(Regex("\\s+"))
+                                if (cols.size >= 2) {
+                                    val presentNs = cols[1].toLongOrNull() ?: 0L
+                                    if (presentNs > 0L && presentNs != Long.MAX_VALUE && (nowNs - presentNs) in 0L..windowNs) {
+                                        presentNs
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            }.sorted()
+                            if (times.size >= 2) {
+                                val spanNs = (times.last() - times.first()).coerceAtLeast(1L)
+                                val fps = (times.size - 1) * 1_000_000_000f / spanNs
+                                return fps.coerceIn(0f, maxFps)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. SurfaceFlinger 1013 帧计数差值
             val sfRes = PrivilegeManager.exec("service call SurfaceFlinger 1013", log = false)
             if (sfRes.success && sfRes.output.contains("Parcel(")) {
                 val hexWords = Regex("\\b([0-9a-fA-F]{8})\\b")
@@ -232,40 +269,10 @@ class PerfOverlayService : Service() {
                     if (prevFlips >= 0L && now > prevTime) {
                         val deltaFlips = (flips - prevFlips).coerceAtLeast(0L)
                         val dtSec = (now - prevTime) / 1000f
-                        val rawFps = deltaFlips / dtSec
-                        return rawFps.coerceIn(0f, maxFps)
+                        return (deltaFlips / dtSec).coerceIn(0f, maxFps)
                     }
                     return 0f
                 }
-            }
-
-            // 2. dumpsys SurfaceFlinger --latency 过去 1 秒唯一呈现帧时间戳统计
-            val latRes = PrivilegeManager.exec("dumpsys SurfaceFlinger --latency", log = false)
-            if (latRes.success && latRes.output.isNotBlank()) {
-                val nowNs = System.nanoTime()
-                val windowNs = 1_000_000_000L
-                val validTimes = latRes.output.lines().drop(1).mapNotNull { line ->
-                    val cols = line.trim().split(Regex("\\s+"))
-                    if (cols.size >= 2) {
-                        val presentNs = cols[1].toLongOrNull() ?: 0L
-                        if (presentNs > 0L && presentNs != Long.MAX_VALUE && (nowNs - presentNs) in 0L..windowNs) {
-                            presentNs
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                }.sorted()
-                var dedupCount = 0
-                var lastTs = Long.MIN_VALUE
-                for (ts in validTimes) {
-                    if (lastTs == Long.MIN_VALUE || ts - lastTs >= 2_000_000L) {
-                        dedupCount++
-                        lastTs = ts
-                    }
-                }
-                if (dedupCount > 0) return dedupCount.toFloat().coerceIn(0f, maxFps)
             }
         }
 

@@ -122,7 +122,7 @@ class PartitionBackupFragment : Fragment() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("${item.name} ($sizeText)")
             .setMessage("${item.byNamePath}\n-> ${item.blockDevice}")
-            .setItems(arrayOf("备份分区 (.img)", "写入镜像 (.img)")) { _, which ->
+            .setItems(arrayOf("读取备份 (.img)", "写入镜像 (.img)")) { _, which ->
                 when (which) {
                     0 -> backupPartition(item)
                     1 -> {

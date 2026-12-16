@@ -13,6 +13,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentSchedulerBinding
+import com.N.toolbox.features.appmanager.AppAdapter
 import com.N.toolbox.features.appmanager.AppManagerHelper
 import com.N.toolbox.features.global.ToolboxMonitorService
 import kotlinx.coroutines.launch
@@ -206,16 +207,51 @@ class SchedulerFragment : Fragment() {
                 toast("未找到用户应用")
                 return@launch
             }
-            val names = apps.map { "${it.appName} (${it.packageName})" }.toTypedArray()
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("选择应用")
-                .setItems(names) { _, which ->
-                    val app = apps[which]
-                    val existing = SchedulerEngine.getAppRules(requireContext())
-                        .firstOrNull { it.packageName == app.packageName }
-                        ?: AppSceneRule(app.packageName, app.appName)
-                    showEditAppRuleDialog(existing)
+            val ctx = requireContext()
+            val container = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 16, 24, 0)
+            }
+            val etSearch = android.widget.EditText(ctx).apply {
+                hint = "搜索应用名或包名"
+                setPadding(24, 20, 24, 20)
+            }
+            val rv = androidx.recyclerview.widget.RecyclerView(ctx).apply {
+                layoutManager = androidx.recyclerview.widget.LinearLayoutManager(ctx)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (ctx.resources.displayMetrics.heightPixels * 0.55f).toInt()
+                )
+            }
+            container.addView(etSearch)
+            container.addView(rv)
+
+            lateinit var dialog: androidx.appcompat.app.AlertDialog
+            val adapter = AppAdapter(ctx.packageManager, viewLifecycleOwner.lifecycleScope) { app ->
+                dialog.dismiss()
+                val existing = SchedulerEngine.getAppRules(ctx)
+                    .firstOrNull { it.packageName == app.packageName }
+                    ?: AppSceneRule(app.packageName, app.appName)
+                showEditAppRuleDialog(existing)
+            }
+            rv.adapter = adapter
+            adapter.submitList(apps)
+
+            etSearch.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val q = s?.toString()?.trim()?.lowercase() ?: ""
+                    val filtered = if (q.isEmpty()) apps else apps.filter {
+                        it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+                    }
+                    adapter.submitList(filtered)
                 }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+
+            dialog = MaterialAlertDialogBuilder(ctx)
+                .setTitle("选择应用")
+                .setView(container)
                 .setNegativeButton("取消", null)
                 .show()
         }

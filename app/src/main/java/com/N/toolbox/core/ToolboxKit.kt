@@ -93,16 +93,38 @@ object ToolboxKit {
         return false
     }
 
-    /** 获取 SELinux 状态 */
-    suspend fun getSelinuxStatus(): String {
-        val enforce = readSysfs("/sys/fs/selinux/enforce")
-        when (enforce?.trim()) {
-            "1" -> return "Enforcing"
-            "0" -> return "Permissive"
+    /** 获取 SELinux 状态（带超时与直连回退，避免阻塞读取中） */
+    suspend fun getSelinuxStatus(): String = withContext(Dispatchers.IO) {
+        try {
+            val direct = File("/sys/fs/selinux/enforce")
+            if (direct.canRead()) {
+                when (direct.readText().trim()) {
+                    "1" -> return@withContext "Enforcing"
+                    "0" -> return@withContext "Permissive"
+                }
+            }
+        } catch (_: Exception) {
         }
-        val res = execShell("getenforce 2>/dev/null", log = false)
-        if (res.success && res.output.isNotBlank()) return res.output.trim()
-        return "未知"
+        try {
+            val proc = Runtime.getRuntime().exec(arrayOf("getenforce"))
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            proc.waitFor()
+            if (out.isNotBlank()) return@withContext out
+        } catch (_: Exception) {
+        }
+        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
+            val res = kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                execShell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null", log = false)
+            }
+            if (res != null && res.success && res.output.isNotBlank()) {
+                return@withContext when (res.output.trim()) {
+                    "1" -> "Enforcing"
+                    "0" -> "Permissive"
+                    else -> res.output.trim()
+                }
+            }
+        }
+        "未知"
     }
 
     /** 读取 Settings.Global */

@@ -16,12 +16,7 @@ import kotlinx.coroutines.launch
 class AuthActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAuthBinding
 
-    private val adbScript = """
-        # 1. 授予修改全球系统设置权限 (NTP / 去感叹号 / 私人DNS)
-        adb shell pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS
-        # 2. (可选) 若需使用 Shizuku 完整 Shell 能力，可执行：
-        adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh
-    """.trimIndent()
+    private val adbScript = "adb shell \"pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS; appops set com.N.toolbox SYSTEM_ALERT_WINDOW allow; appops set com.N.toolbox GET_USAGE_STATS allow\""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -39,7 +34,7 @@ class AuthActivity : AppCompatActivity() {
         binding.tvAdbCommand.text = adbScript
 
         binding.btnAuthRoot.setOnClickListener {
-            toast("正在重新探测 Root (APatch/KSU/Magisk)...")
+            toast("正在探测 Root...")
             PrivilegeManager.requestRoot()
         }
 
@@ -51,14 +46,14 @@ class AuthActivity : AppCompatActivity() {
         binding.btnCopyAdbCmd.setOnClickListener {
             val cm = getSystemService(ClipboardManager::class.java)
             cm.setPrimaryClip(ClipData.newPlainText("adb_auth_script", adbScript))
-            toast("已复制 ADB 授权脚本到剪贴板")
+            toast("已复制 ADB 命令")
         }
 
         binding.btnAuthAdb.setOnClickListener {
             PrivilegeManager.requestAdbMode()
             lifecycleScope.launch {
                 val st = PrivilegeManager.refreshPrivilege()
-                toast(if (st.adbGranted) "已检测到 ADB WRITE_SECURE_SETTINGS 授权" else "尚未检测到 ADB 授权，请先执行上方命令")
+                toast(if (st.adbGranted) "已检测到 ADB 授权" else "尚未检测到 ADB 授权，请先执行上方命令")
             }
         }
 
@@ -68,22 +63,12 @@ class AuthActivity : AppCompatActivity() {
                 binding.tvCurrentMode.text = "当前激活: ${state.mode.label}$providerText"
                 binding.tvCurrentDetail.text = state.detail
 
-                binding.tvRootStatus.text = if (state.rootAvailable) {
-                    "状态: 已就绪 · 点击可强制切换并重连 Root 管道"
-                } else {
-                    "状态: 未授权 · 请在 APatch / KernelSU / Magisk 中允许本应用获取 Root"
-                }
-
-                binding.tvShizukuStatus.text = if (state.shizukuAvailable) {
-                    "状态: 已授权并就绪 · 点击切换为 Shizuku 模式"
-                } else {
-                    "状态: 未连接 · 请先启动 Shizuku 服务后点击授权"
-                }
-
+                binding.tvRootStatus.text = if (state.rootAvailable) "已就绪" else "未授权"
+                binding.tvShizukuStatus.text = if (state.shizukuAvailable) "已授权" else "未连接"
                 binding.tvAdbStatus.text = if (state.adbGranted) {
-                    "状态: 已授予 WRITE_SECURE_SETTINGS（支持直接修改系统设置）"
+                    "已授予 WRITE_SECURE_SETTINGS"
                 } else {
-                    "状态: 未授权 · 在电脑或无线调试终端执行以下脚本："
+                    "未授权 · 复制执行下方命令："
                 }
             }
         }

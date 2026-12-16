@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -19,6 +20,22 @@ class MiscToolsFragment : Fragment() {
     private var _binding: FragmentMiscToolsBinding? = null
     private val binding get() = _binding!!
 
+    private val countryPresets = listOf(
+        "🇨🇳 CN",
+        "🇭🇰 HK",
+        "🇹🇼 TW",
+        "🇺🇸 US",
+        "🇯🇵 JP",
+        "🇰🇷 KR",
+        "🇸🇬 SG",
+        "🇬🇧 GB",
+        "🇩🇪 DE",
+        "🇫🇷 FR",
+        "🇦🇺 AU",
+        "🇨🇦 CA",
+        "🇷🇺 RU"
+    )
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -29,6 +46,13 @@ class MiscToolsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        binding.etSimCountry.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, countryPresets)
+        )
+        binding.etNetCountry.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, countryPresets)
+        )
+
         loadInitialValues()
 
         binding.btnReadUfs.setOnClickListener { readUfsHealth() }
@@ -44,20 +68,35 @@ class MiscToolsFragment : Fragment() {
         binding.btnResetTelephony.setOnClickListener { resetTelephonyProps() }
     }
 
+    private fun cleanProp(raw: String): String =
+        raw.split(",").firstOrNull { it.isNotBlank() }?.trim() ?: ""
+
+    private fun matchCountryDisplay(code: String): String {
+        val c = code.trim().uppercase()
+        if (c.isEmpty()) return ""
+        return countryPresets.firstOrNull { it.endsWith(" $c") } ?: code
+    }
+
+    private fun extractCountryCode(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return ""
+        return trimmed.substringAfterLast(" ").trim().lowercase()
+    }
+
     private fun loadInitialValues() {
         viewLifecycleOwner.lifecycleScope.launch {
-            val wifiMac = ToolboxKit.readSysfs("/sys/class/net/wlan0/address") ?: ""
+            val wifiMac = cleanProp(ToolboxKit.readSysfs("/sys/class/net/wlan0/address") ?: "")
             binding.etWifiMac.setText(wifiMac)
 
-            val btMac = ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address")
+            val btMac = cleanProp(ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address"))
             binding.etBtMac.setText(btMac)
 
-            val simIso = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
-            val netIso = ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output.trim()
-            val opName = ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output.trim()
+            val simIso = cleanProp(ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output)
+            val netIso = cleanProp(ToolboxKit.execShell("getprop gsm.operator.iso-country", log = false).output)
+            val opName = cleanProp(ToolboxKit.execShell("getprop gsm.operator.alpha", log = false).output)
 
-            binding.etSimCountry.setText(simIso)
-            binding.etNetCountry.setText(netIso)
+            binding.etSimCountry.setText(matchCountryDisplay(simIso), false)
+            binding.etNetCountry.setText(matchCountryDisplay(netIso), false)
             binding.etOperatorName.setText(opName)
 
             val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -83,19 +122,16 @@ class MiscToolsFragment : Fragment() {
                 return@launch
             }
             val cols = res.output.trim().split("|")
-            val lifeA = parseUfsLife(cols.getOrElse(1) { "" })
-            val lifeB = parseUfsLife(cols.getOrElse(2) { "" })
+            val codeA = cols.getOrElse(1) { "" }.trim().removePrefix("0x").toIntOrNull(16) ?: 0
+            val codeB = cols.getOrElse(2) { "" }.trim().removePrefix("0x").toIntOrNull(16) ?: 0
+            val maxCode = maxOf(codeA, codeB)
+            val consumedText = when (maxCode) {
+                in 1..10 -> "已消耗 ${(maxCode - 1) * 10}-${maxCode * 10}%"
+                11 -> "已超出设计寿命"
+                else -> "未知"
+            }
             val eol = parseUfsEol(cols.getOrElse(3) { "" })
-            binding.tvUfsHealth.text = "SLC(A): $lifeA · TLC/MLC(B): $lifeB · 状态: $eol"
-        }
-    }
-
-    private fun parseUfsLife(hexStr: String): String {
-        val code = hexStr.trim().removePrefix("0x").toIntOrNull(16) ?: return "未知($hexStr)"
-        return when (code) {
-            in 1..10 -> "已消耗 ${(code - 1) * 10}-${code * 10}%"
-            11 -> "已超出设计寿命"
-            else -> "未知($hexStr)"
+            binding.tvUfsHealth.text = "$consumedText · $eol"
         }
     }
 
@@ -103,9 +139,9 @@ class MiscToolsFragment : Fragment() {
         val code = hexStr.trim().removePrefix("0x").toIntOrNull(16) ?: return "未知"
         return when (code) {
             1 -> "正常"
-            2 -> "警告 (消耗达80%)"
-            3 -> "紧急 (需备份)"
-            else -> "未知($hexStr)"
+            2 -> "警告"
+            3 -> "紧急"
+            else -> "未知"
         }
     }
 
@@ -131,7 +167,7 @@ class MiscToolsFragment : Fragment() {
                     ?: continue
                 val psk = Regex("<string name=\"PreSharedKey\">&quot;(.*?)&quot;</string>").find(body)?.groupValues?.get(1)
                     ?: Regex("<string name=\"PreSharedKey\">\"?(.*?)\"?</string>").find(body)?.groupValues?.get(1)
-                    ?: "无密码/开放网络"
+                    ?: "无密码"
                 entries.add(ssid to psk)
             }
 
@@ -185,7 +221,7 @@ class MiscToolsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val res = ToolboxKit.execShell("svc wifi disable && sleep 1 && svc wifi enable")
             if (res.success) {
-                toast("已重启 Wi-Fi 恢复默认 MAC")
+                toast("已恢复默认 MAC")
                 loadInitialValues()
             } else {
                 ToolboxKit.logFeatureError("恢复Wi-Fi MAC", res.output)
@@ -233,8 +269,8 @@ class MiscToolsFragment : Fragment() {
     }
 
     private fun applyTelephonyProps() {
-        val simIso = binding.etSimCountry.text.toString().trim()
-        val netIso = binding.etNetCountry.text.toString().trim()
+        val simIso = extractCountryCode(binding.etSimCountry.text.toString())
+        val netIso = extractCountryCode(binding.etNetCountry.text.toString())
         val opName = binding.etOperatorName.text.toString().trim()
         viewLifecycleOwner.lifecycleScope.launch {
             val cmds = buildList {
@@ -248,7 +284,7 @@ class MiscToolsFragment : Fragment() {
             if (cmds.isEmpty()) return@launch
             val res = ToolboxKit.execShell(cmds.joinToString(" && "))
             if (res.success) {
-                toast("已应用网络地区与运营商")
+                toast("已应用设置")
             } else {
                 ToolboxKit.logFeatureError("修改运营商与地区", res.output)
                 toast("修改失败，详情见日志")

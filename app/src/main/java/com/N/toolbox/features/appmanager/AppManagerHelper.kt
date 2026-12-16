@@ -49,7 +49,11 @@ object AppManagerHelper {
             }.toSet()
 
         val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-        val pmMap = getInstalledPackagesCompat(pm, flags).associateBy { it.packageName }
+        val appMap = try {
+            getInstalledApplicationsCompat(pm, flags).associateBy { it.packageName }
+        } catch (_: Exception) {
+            emptyMap()
+        }
 
         val items = mutableListOf<AppInfoItem>()
         allRes.output.lines().forEach { rawLine ->
@@ -62,8 +66,30 @@ object AppManagerHelper {
             val pkgName = body.substring(lastEq + 1).trim()
             if (pkgName.isEmpty()) return@forEach
 
-            val pkgInfo = pmMap[pkgName]
-            val appInfo = pkgInfo?.applicationInfo
+            val appInfo = appMap[pkgName] ?: try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getApplicationInfo(pkgName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(pkgName, flags)
+                }
+            } catch (_: Exception) {
+                null
+            }
+
+            var label = appInfo?.loadLabel(pm)?.toString()?.trim()
+            if ((label.isNullOrEmpty() || label == pkgName) && apkPath.isNotEmpty()) {
+                label = try {
+                    val arch = pm.getPackageArchiveInfo(apkPath, 0)
+                    arch?.applicationInfo?.apply {
+                        sourceDir = apkPath
+                        publicSourceDir = apkPath
+                    }?.loadLabel(pm)?.toString()?.trim()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+
             val isSystem = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
                 ?: (apkPath.startsWith("/system") || apkPath.startsWith("/product") || apkPath.startsWith("/system_ext") || apkPath.startsWith("/vendor"))
             val isSuspended = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SUSPENDED) != 0 } ?: false
@@ -72,9 +98,9 @@ object AppManagerHelper {
             items.add(
                 AppInfoItem(
                     packageName = pkgName,
-                    appName = appInfo?.loadLabel(pm)?.toString() ?: pkgName,
-                    versionName = pkgInfo?.versionName ?: "1.0",
-                    versionCode = pkgInfo?.longVersionCode ?: 1L,
+                    appName = label?.takeIf { it.isNotEmpty() } ?: pkgName,
+                    versionName = "",
+                    versionCode = 1L,
                     targetSdk = appInfo?.targetSdkVersion ?: 0,
                     isSystem = isSystem,
                     isEnabled = isEnabled,
@@ -108,6 +134,14 @@ object AppManagerHelper {
             )
         }.sortedBy { it.appName.lowercase() }
     }
+
+    private fun getInstalledApplicationsCompat(pm: PackageManager, flags: Int) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledApplications(flags)
+        }
 
     private fun getInstalledPackagesCompat(pm: PackageManager, flags: Int) =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
