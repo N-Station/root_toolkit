@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android 17 SDK & Create Compatibility Symlink
+      - name: Install Android 17 SDK & Patch package.xml for AGP
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -29,10 +29,11 @@ jobs:
           if ! "$SDKMANAGER" --install "platforms;android-37.0"; then
             "$SDKMANAGER" --install "platforms;android-37"
           fi
-          if [ -d "$ANDROID_HOME/platforms/android-37.0" ] && [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
-            ln -sfn android-37.0 "$ANDROID_HOME/platforms/android-37"
+          if [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            rm -rf "$ANDROID_HOME/platforms/android-37"
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            sed -i 's/platforms;android-37\.0/platforms;android-37/g' "$ANDROID_HOME/platforms/android-37/package.xml"
           fi
-          ls -la "$ANDROID_HOME/platforms"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
