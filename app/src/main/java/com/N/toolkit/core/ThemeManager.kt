@@ -31,7 +31,6 @@ object ThemeManager {
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_NIGHT_MODE = "night_mode"
     private const val KEY_PALETTE_INDEX = "palette_index"
-    private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
 
     const val NIGHT_FOLLOW_SYSTEM = 0
     const val NIGHT_LIGHT = 1
@@ -52,25 +51,6 @@ object ThemeManager {
     @Volatile
     private var typefaceChecked = false
     @Volatile
-    private var cachedHapticEnabled: Boolean? = null
-
-    fun isHapticEnabled(context: Context): Boolean {
-        cachedHapticEnabled?.let { return it }
-        val enabled = context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_HAPTIC_ENABLED, true)
-        cachedHapticEnabled = enabled
-        return enabled
-    }
-
-    fun setHapticEnabled(context: Context, enabled: Boolean) {
-        cachedHapticEnabled = enabled
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_HAPTIC_ENABLED, enabled)
-            .apply()
-    }
 
     fun isDynamicColorAvailable(): Boolean = DynamicColors.isDynamicColorAvailable()
 

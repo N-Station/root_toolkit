@@ -36,6 +36,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class PerfOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -220,7 +221,7 @@ class PerfOverlayService : Service() {
                 if (rec) {
                     fpsSamples.add(metrics.fps)
                     val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-                    csvRows.add("$ts,${metrics.rawFps.ifEmpty { "0" }},${metrics.cpuMhz},${metrics.gpuMhz},${metrics.tempC},${metrics.powerW}")
+                    csvRows.add("$ts,${if (metrics.fps > 0f) metrics.fps.roundToInt() else 0},${metrics.cpuMhz},${metrics.gpuMhz},${metrics.tempC},${metrics.powerW}")
                 }
             }
         }
@@ -229,7 +230,7 @@ class PerfOverlayService : Service() {
     private fun updateOverlayText(metrics: Sample, rec: Boolean) {
         val cfg = PerfStatsHolder.overlayConfig.value
         val onlyFps = fpsOnlyMode
-        val fpsText = if (metrics.rawFps.isNotEmpty()) metrics.rawFps else "--"
+        val fpsText = if (metrics.fps > 0f) metrics.fps.roundToInt().toString() else "--"
         val lines = if (onlyFps) {
             val prefix = if (rec) "● " else ""
             listOf("${prefix}FPS $fpsText")

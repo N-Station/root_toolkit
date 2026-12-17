@@ -1,13 +1,12 @@
 package com.N.toolkit.features.appmanager
 
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
-import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.databinding.ItemAppBinding
 import com.N.toolkit.ui.SpringMotion
 import kotlinx.coroutines.CoroutineScope
@@ -17,12 +16,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AppAdapter(
-    private val pm: PackageManager,
+    @Suppress("UNUSED_PARAMETER") private val pm: PackageManager,
     private val scope: CoroutineScope,
     private val onClick: (AppInfoItem) -> Unit
 ) : ListAdapter<AppInfoItem, AppAdapter.VH>(DIFF) {
-
-    private val iconCache = LruCache<String, Drawable>(160)
 
     class VH(val b: ItemAppBinding) : RecyclerView.ViewHolder(b.root) {
         var iconJob: Job? = null
@@ -46,49 +43,24 @@ class AppAdapter(
 
         holder.iconJob?.cancel()
         holder.b.ivIcon.tag = item.packageName
-        val cached = iconCache.get(item.packageName)
+        val cached = AppIconLoader.getCached(item.packageName)
         if (cached != null) {
             holder.b.ivIcon.setImageDrawable(cached)
         } else {
             holder.b.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+            val appCtx = holder.b.root.context.applicationContext
             holder.iconJob = scope.launch {
-                val drawable = withContext(Dispatchers.IO) { loadIconCompat(item) }
-                if (drawable != null) {
-                    iconCache.put(item.packageName, drawable)
-                    if (holder.b.ivIcon.tag == item.packageName) {
-                        holder.b.ivIcon.setImageDrawable(drawable)
-                    }
+                val drawable = withContext(Dispatchers.IO) {
+                    AppIconLoader.load(appCtx, item.packageName, item.sourceDir)
+                }
+                if (drawable != null && holder.b.ivIcon.tag == item.packageName) {
+                    holder.b.ivIcon.setImageDrawable(drawable)
                 }
             }
         }
 
         SpringMotion.attachPressSquish(holder.b.root, 0.97f, 0.95f)
         holder.b.root.setOnClickListener { v -> SpringMotion.haptic(v); onClick(item) }
-    }
-
-    private fun loadIconCompat(item: AppInfoItem): Drawable? {
-        try {
-            return pm.getApplicationIcon(item.packageName)
-        } catch (_: Exception) {
-        }
-        try {
-            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-            return pm.getApplicationInfo(item.packageName, flags).loadIcon(pm)
-        } catch (_: Exception) {
-        }
-        if (item.sourceDir.isNotEmpty()) {
-            try {
-                val pkgInfo = pm.getPackageArchiveInfo(item.sourceDir, 0)
-                val appInfo = pkgInfo?.applicationInfo
-                if (appInfo != null) {
-                    appInfo.sourceDir = item.sourceDir
-                    appInfo.publicSourceDir = item.sourceDir
-                    return appInfo.loadIcon(pm)
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return null
     }
 
     companion object {

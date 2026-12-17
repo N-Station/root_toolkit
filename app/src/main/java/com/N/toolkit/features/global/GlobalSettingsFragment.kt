@@ -149,12 +149,6 @@ class GlobalSettingsFragment : Fragment() {
             activity?.recreate()
         }
 
-        binding.swHapticFeedback.isChecked = ThemeManager.isHapticEnabled(ctx)
-        binding.swHapticFeedback.setOnCheckedChangeListener { v, isChecked ->
-            ThemeManager.setHapticEnabled(ctx, isChecked)
-            if (isChecked) SpringMotion.haptic(v)
-        }
-
         val initialNightIdx = when (ThemeManager.getNightModeSetting(ctx)) {
             ThemeManager.NIGHT_LIGHT -> 1
             ThemeManager.NIGHT_DARK -> 2

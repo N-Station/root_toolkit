@@ -3,15 +3,13 @@ package com.N.toolkit.features.icebox
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
-import android.os.Build
+import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.core.ShellResult
 import com.N.toolkit.core.ToolboxKit
 import com.N.toolkit.features.appmanager.AppInfoItem
 import com.N.toolkit.features.appmanager.AppManagerHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 object IceBoxHelper {
     private const val PREFS_NAME = "icebox_prefs"
@@ -21,46 +19,9 @@ object IceBoxHelper {
     var cachedApps: List<AppInfoItem> = emptyList()
         private set
 
-    val iconCache = ConcurrentHashMap<String, Drawable>()
-
     fun getManagedPackagesLocal(context: Context): Set<String> =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getStringSet(KEY_MANAGED_PACKAGES, emptySet())?.toSet() ?: emptySet()
-
-    fun loadRealIcon(context: Context, item: AppInfoItem): Drawable? {
-        iconCache[item.packageName]?.let { return it }
-        val pm = context.packageManager
-        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-        val resolved = try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getApplicationInfo(item.packageName, flags)
-            }
-            info.loadIcon(pm)
-        } catch (_: Exception) {
-            null
-        } ?: if (item.sourceDir.isNotEmpty()) {
-            try {
-                @Suppress("DEPRECATION")
-                val pkgInfo = pm.getPackageArchiveInfo(item.sourceDir, 0)
-                val appInfo = pkgInfo?.applicationInfo
-                if (appInfo != null) {
-                    appInfo.sourceDir = item.sourceDir
-                    appInfo.publicSourceDir = item.sourceDir
-                    appInfo.loadIcon(pm)
-                } else null
-            } catch (_: Exception) {
-                null
-            }
-        } else null
-
-        if (resolved != null) {
-            iconCache[item.packageName] = resolved
-        }
-        return resolved
-    }
 
     suspend fun loadManagedApps(context: Context, forceRefresh: Boolean = false): List<AppInfoItem> = withContext(Dispatchers.IO) {
         if (!forceRefresh && cachedApps.isNotEmpty()) return@withContext cachedApps
@@ -72,20 +33,38 @@ object IceBoxHelper {
         val byPkg = AppManagerHelper.loadApps(context, forceRefresh = forceRefresh).associateBy { it.packageName }
         val apps = managed.mapNotNull { byPkg[it] }
             .sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
-        val appCtx = context.applicationContext
-        for (app in apps) {
-            if (!iconCache.containsKey(app.packageName)) {
-                loadRealIcon(appCtx, app)
-            }
-        }
+        AppIconLoader.preload(context, apps)
         cachedApps = apps
         apps
+    }
+
+    /**
+     * 仅刷新已缓存冰箱应用的启用/冻结状态，不重新扫描全量应用列表。
+     * 全量刷新仅用于首次无缓存、手动下拉刷新（处理被卸载应用）或新增应用。
+     */
+    suspend fun refreshFrozenStates(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
+        val current = cachedApps
+        if (current.isEmpty()) return@withContext current
+        val pm = context.applicationContext.packageManager
+        val updated = current.map { item ->
+            val enabled = try {
+                val state = pm.getApplicationEnabledSetting(item.packageName)
+                state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+            } catch (_: Exception) {
+                item.isEnabled
+            }
+            if (enabled == item.isEnabled) item else item.copy(isEnabled = enabled)
+        }.sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
+        cachedApps = updated
+        updated
     }
 
     suspend fun addManagedPackage(context: Context, item: AppInfoItem): Boolean = withContext(Dispatchers.IO) {
         val updated = getManagedPackagesLocal(context).toMutableSet().apply { add(item.packageName) }
         saveLocalManagedPackages(context, updated)
-        loadRealIcon(context.applicationContext, item)
+        AppIconLoader.load(context, item.packageName, item.sourceDir)
         if (cachedApps.none { it.packageName == item.packageName }) {
             cachedApps = (cachedApps + item)
                 .sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
@@ -96,7 +75,6 @@ object IceBoxHelper {
     suspend fun removeManagedPackage(context: Context, packageName: String): Boolean = withContext(Dispatchers.IO) {
         val updated = getManagedPackagesLocal(context).toMutableSet().apply { remove(packageName) }
         saveLocalManagedPackages(context, updated)
-        iconCache.remove(packageName)
         cachedApps = cachedApps.filterNot { it.packageName == packageName }
         true
     }

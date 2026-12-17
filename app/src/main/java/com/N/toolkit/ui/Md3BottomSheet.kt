@@ -217,25 +217,30 @@ object Md3BottomSheet {
         }
         val listCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
 
+        val lastIdx = options.lastIndex
         options.forEachIndexed { idx, opt ->
             val isSelected = selectedValue != null && opt == selectedValue
+            val topR = if (idx == 0) dp(20).toFloat() else dp(6).toFloat()
+            val botR = if (idx == lastIdx) dp(20).toFloat() else dp(6).toFloat()
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(16), dp(13), dp(16), dp(13))
+                minimumHeight = dp(52)
+                setPadding(dp(18), dp(14), dp(18), dp(14))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    if (idx > 0) topMargin = dp(8)
+                    if (idx > 0) topMargin = dp(3)
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(16).toFloat()
+                    cornerRadii = floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR)
                     setColor(if (isSelected) primaryContainer else itemSurface)
                 }
             }
@@ -254,6 +259,7 @@ object Md3BottomSheet {
                     setTextColor(onPrimaryContainer)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     paint.isFakeBoldText = true
+                    setPadding(dp(10), 0, 0, 0)
                 })
             }
             SpringMotion.attachPressSquish(row, 0.97f, 0.95f)

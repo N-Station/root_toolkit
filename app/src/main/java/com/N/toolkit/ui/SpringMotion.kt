@@ -9,7 +9,6 @@ import android.view.View
 import android.view.animation.Interpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import com.N.toolkit.core.ThemeManager
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -44,11 +43,9 @@ object SpringMotion {
 
     private val argbEvaluator = ArgbEvaluator()
 
-    /** 统一触感反馈收口（遵循全局设置中的触感反馈总开关） */
+    /** 统一触感反馈收口（直接跟随系统触感反馈设置） */
     fun haptic(view: View?, feedbackConstant: Int = HapticFeedbackConstants.CLOCK_TICK) {
-        if (view == null) return
-        if (!ThemeManager.isHapticEnabled(view.context)) return
-        view.performHapticFeedback(feedbackConstant)
+        view?.performHapticFeedback(feedbackConstant)
     }
 
     /**

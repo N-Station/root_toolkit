@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.databinding.ItemIceboxAppBinding
 import com.N.toolkit.features.appmanager.AppInfoItem
 import kotlinx.coroutines.CoroutineScope
@@ -35,14 +36,14 @@ class IceBoxAdapter(
 
         holder.iconJob?.cancel()
         holder.b.ivIcon.tag = item.packageName
-        val cached = IceBoxHelper.iconCache[item.packageName]
+        val cached = AppIconLoader.getCached(item.packageName)
         if (cached != null) {
             holder.b.ivIcon.setImageDrawable(cached)
         } else {
             holder.b.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
             holder.iconJob = scope.launch {
                 val drawable = withContext(Dispatchers.IO) {
-                    IceBoxHelper.loadRealIcon(context.applicationContext, item)
+                    AppIconLoader.load(context.applicationContext, item.packageName, item.sourceDir)
                 }
                 if (drawable != null && holder.b.ivIcon.tag == item.packageName) {
                     holder.b.ivIcon.setImageDrawable(drawable)
