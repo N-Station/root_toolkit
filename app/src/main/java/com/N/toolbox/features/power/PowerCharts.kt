@@ -60,7 +60,7 @@ class BatteryRingView @JvmOverloads constructor(
             0x33888888
         )
         progressPaint.color = when {
-            isCharging -> 0xFF2EE58D.toInt()
+            isCharging -> 0xFF2E7D5B.toInt()
             level <= 20 -> 0xFFE5534B.toInt()
             else -> ThemeManager.resolveColor(context, androidx.appcompat.R.attr.colorPrimary, 0xFF4DABF7.toInt())
         }
@@ -102,7 +102,7 @@ class DualBarChartView @JvmOverloads constructor(
 
     private var days: List<BarDay> = emptyList()
 
-    private val chargePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2EE58D.toInt() }
+    private val chargePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2E7D5B.toInt() }
     private val dischargePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF29B92.toInt() }
     private val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33888888 }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,6 +127,9 @@ class DualBarChartView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        val isNight = ThemeManager.isNightModeActive(context)
+        chargePaint.color = if (isNight) 0xFF7CC9A3.toInt() else 0xFF2E7D5B.toInt()
+        dischargePaint.color = if (isNight) 0xFFE39B95.toInt() else 0xFFD47B73.toInt()
         labelPaint.color = ThemeManager.resolveColor(
             context,
             com.google.android.material.R.attr.colorOnSurfaceVariant,

@@ -224,20 +224,24 @@ class PartitionBackupFragment : Fragment() {
 
     private fun showPartitionMenu(item: PartitionItem) {
         val sizeText = formatSize(item.sizeBytes)
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("${item.name} ($sizeText)\n${item.blockDevice}")
-            .setItems(arrayOf("读取备份 (.img)", "写入镜像 (.img)", "清空分区 (/dev/zero)")) { _, which ->
-                when (which) {
-                    0 -> backupPartition(item)
-                    1 -> {
-                        pendingWriteTarget = item
-                        pickImageLauncher.launch(arrayOf("*/*"))
-                    }
-                    2 -> confirmAndWipePartition(item)
+        com.N.toolbox.ui.Md3BottomSheet.showActionSheet(
+            context = requireContext(),
+            title = "${item.name} · $sizeText",
+            subtitle = "LUN${item.lun} · ${item.blockDevice}",
+            headerIconRes = R.drawable.ic_tool_partition,
+            actions = listOf(
+                com.N.toolbox.ui.Md3BottomSheet.ActionItem("读取备份 (.img)", R.drawable.ic_tool_partition) {
+                    backupPartition(item)
+                },
+                com.N.toolbox.ui.Md3BottomSheet.ActionItem("写入镜像 (.img)", R.drawable.ic_tool_misc) {
+                    pendingWriteTarget = item
+                    pickImageLauncher.launch(arrayOf("*/*"))
+                },
+                com.N.toolbox.ui.Md3BottomSheet.ActionItem("清空分区 (/dev/zero)", R.drawable.ic_tool_misc, isDanger = true) {
+                    confirmAndWipePartition(item)
                 }
-            }
-            .setNegativeButton("取消", null)
-            .show()
+            )
+        )
     }
 
     private fun confirmBatchBackup(targets: List<PartitionItem>) {
@@ -512,19 +516,36 @@ class PartitionBackupFragment : Fragment() {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val ctx = parent.context
+            val dp = ctx.resources.displayMetrics.density
+            val surfaceLow = com.N.toolbox.core.ThemeManager.resolveColor(
+                ctx,
+                com.google.android.material.R.attr.colorSurfaceContainerLow
+            )
+            val onSurface = com.N.toolbox.core.ThemeManager.resolveColor(
+                ctx,
+                com.google.android.material.R.attr.colorOnSurface
+            )
+            val onSurfaceVar = com.N.toolbox.core.ThemeManager.resolveColor(
+                ctx,
+                com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
             val card = MaterialCardView(ctx).apply {
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = 16 }
-                radius = 44f
+                ).apply { bottomMargin = (10 * dp).toInt() }
+                radius = 24f * dp
                 cardElevation = 0f
-                setCardBackgroundColor(ctx.getColor(R.color.card_bg))
+                strokeWidth = 0
+                setCardBackgroundColor(surfaceLow)
             }
+            com.N.toolbox.ui.SpringMotion.attachPressSquish(card, 0.98f, 0.96f)
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(28, 24, 32, 24)
+                val hPad = (18 * dp).toInt()
+                val vPad = (14 * dp).toInt()
+                setPadding(hPad, vPad, hPad, vPad)
             }
             val check = MaterialCheckBox(ctx).apply {
                 isClickable = false
@@ -534,17 +555,19 @@ class PartitionBackupFragment : Fragment() {
             val box = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = 8
+                    marginStart = (4 * dp).toInt()
                 }
             }
             val tvTitle = TextView(ctx).apply {
                 textSize = 15f
-                setTextColor(ctx.getColor(R.color.text_primary))
+                setTextColor(onSurface)
                 setTypeface(null, android.graphics.Typeface.BOLD)
+                com.N.toolbox.core.ThemeManager.styleTextView(this, tabularNumbers = true)
             }
             val tvSub = TextView(ctx).apply {
                 textSize = 12f
-                setTextColor(ctx.getColor(R.color.text_secondary))
+                setTextColor(onSurfaceVar)
+                com.N.toolbox.core.ThemeManager.styleTextView(this, tabularNumbers = true)
             }
             box.addView(tvTitle)
             box.addView(tvSub)

@@ -504,7 +504,7 @@ class BatteryCenterFragment : Fragment() {
             val title = TextView(requireContext()).apply {
                 val tag = if (s.isCharging) "充电" else "放电"
                 text = "$tag · ${s.startLevel}% → ${s.endLevel}% (${ToolboxKit.formatDurationShort(s.durationMs)})"
-                setTextColor(if (s.isCharging) 0xFF2EE58D.toInt() else onSurface)
+                setTextColor(if (s.isCharging) (if (ThemeManager.isNightModeActive(requireContext())) 0xFF7CC9A3.toInt() else 0xFF2E7D5B.toInt()) else onSurface)
                 textSize = 14f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             }

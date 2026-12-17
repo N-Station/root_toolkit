@@ -25,12 +25,34 @@
         <item name="colorSurfaceContainer">#222731</item>
         <item name="colorSurfaceContainerHigh">#2B313E</item>
         <item name="colorSurfaceContainerHighest">#363E4D</item>
+        <item name="colorError">#E59894</item>
+        <item name="colorOnError">#561614</item>
+        <item name="colorErrorContainer">#3B2324</item>
+        <item name="colorOnErrorContainer">#F2B8B5</item>
         <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:forceDarkAllowed">false</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolbox.BottomSheetDialog</item>
         <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolbox.Large</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">#1A1E26</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorSurfaceContainerHigh">#1A1E26</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolbox.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorSurface">#1A1E26</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
     </style>
 
     <!-- 7-color MD3E Dark tonal palettes with crisp surface-to-card contrast -->

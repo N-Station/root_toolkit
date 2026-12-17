@@ -66,23 +66,64 @@ class MiscToolsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.etSimCountry.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, countryPresets)
-        )
-        binding.etNetCountry.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, countryPresets)
-        )
-
-        binding.toggleSimSlot.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            selectedSimSlot = if (checkedId == R.id.btnSim2) 1 else 0
+        com.N.toolbox.core.ThemeManager.applyExpressiveTypography(binding.root)
+        binding.segSimSlot.setTabs(listOf("SIM 1", "SIM 2"), 0) { idx ->
+            if (idx == 1 && !sim2Active && sim1Active) {
+                toast("SIM 2 未激活")
+                binding.segSimSlot.selectIndex(0, animate = true, notify = false)
+                return@setTabs
+            }
+            if (idx == 0 && !sim1Active && sim2Active) {
+                toast("SIM 1 未激活")
+                binding.segSimSlot.selectIndex(1, animate = true, notify = false)
+                return@setTabs
+            }
+            selectedSimSlot = idx
             refreshTelephonyInputsForSlot()
         }
 
+        val openSimCountryPicker = View.OnClickListener { v ->
+            SpringMotion.haptic(v)
+            val cur = binding.etSimCountry.text?.toString()?.trim()
+            com.N.toolbox.ui.Md3BottomSheet.showOptionPicker(
+                context = requireContext(),
+                title = "选择 SIM 国家代码",
+                options = countryPresets,
+                selectedValue = cur
+            ) { _, chosen ->
+                binding.etSimCountry.setText(chosen)
+            }
+        }
+        binding.etSimCountry.setOnClickListener(openSimCountryPicker)
+        binding.tilSimCountry.setEndIconOnClickListener(openSimCountryPicker)
+
+        val openNetCountryPicker = View.OnClickListener { v ->
+            SpringMotion.haptic(v)
+            val cur = binding.etNetCountry.text?.toString()?.trim()
+            com.N.toolbox.ui.Md3BottomSheet.showOptionPicker(
+                context = requireContext(),
+                title = "选择网络地区代码",
+                options = countryPresets,
+                selectedValue = cur
+            ) { _, chosen ->
+                binding.etNetCountry.setText(chosen)
+            }
+        }
+        binding.etNetCountry.setOnClickListener(openNetCountryPicker)
+        binding.tilNetCountry.setEndIconOnClickListener(openNetCountryPicker)
+
         loadInitialValues()
 
-        binding.btnReadUfs.setOnClickListener { readUfsHealth() }
-        binding.btnViewWifi.setOnClickListener { showSavedWifiPasswords() }
+        SpringMotion.attachPressSquish(binding.rowReadUfs, 0.98f, 0.96f)
+        binding.rowReadUfs.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            readUfsHealth()
+        }
+        SpringMotion.attachPressSquish(binding.rowViewWifi, 0.98f, 0.96f)
+        binding.rowViewWifi.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            showSavedWifiPasswords()
+        }
 
         binding.btnApplyWifiMac.setOnClickListener { applyWifiMac() }
         binding.btnResetWifiMac.setOnClickListener { resetWifiMac() }
@@ -234,8 +275,8 @@ class MiscToolsFragment : Fragment() {
         val simVal = readSlotValue(rawSimIso, selectedSimSlot)
         val netVal = readSlotValue(rawNetIso, selectedSimSlot)
         val opVal = readSlotValue(rawOpName, selectedSimSlot)
-        binding.etSimCountry.setText(matchCountryDisplay(simVal), false)
-        binding.etNetCountry.setText(matchCountryDisplay(netVal), false)
+        binding.etSimCountry.setText(matchCountryDisplay(simVal))
+        binding.etNetCountry.setText(matchCountryDisplay(netVal))
         binding.etOperatorName.setText(opVal)
     }
 
@@ -361,14 +402,12 @@ class MiscToolsFragment : Fragment() {
             sim1Active = activeSimSlots.contains(0)
             sim2Active = activeSimSlots.contains(1)
 
-            binding.btnSim1.isEnabled = sim1Active || (!sim1Active && !sim2Active)
-            binding.btnSim2.isEnabled = sim2Active
             if (!sim1Active && sim2Active) {
                 selectedSimSlot = 1
-                binding.toggleSimSlot.check(R.id.btnSim2)
+                binding.segSimSlot.selectIndex(1, animate = false, notify = false)
             } else if (sim1Active && !sim2Active) {
                 selectedSimSlot = 0
-                binding.toggleSimSlot.check(R.id.btnSim1)
+                binding.segSimSlot.selectIndex(0, animate = false, notify = false)
             }
 
             refreshTelephonyInputsForSlot()

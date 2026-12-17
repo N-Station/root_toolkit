@@ -5,15 +5,17 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.N.toolbox.core.PrivilegeManager
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentNetworkToolsBinding
 import com.N.toolbox.ui.AuthActivity
+import com.N.toolbox.ui.Md3BottomSheet
+import com.N.toolbox.ui.SpringMotion
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
 class NetworkToolsFragment : Fragment() {
@@ -44,27 +46,51 @@ class NetworkToolsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.etNtpServer.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, ntpPresets)
-        )
-        binding.etNtpServer.setText(ntpPresets.first(), false)
+        ThemeManager.applyExpressiveTypography(binding.root)
+        binding.etNtpServer.setText(ntpPresets.first())
+        binding.etCaptiveUrl.setText(captivePresets.first())
 
-        binding.etCaptiveUrl.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, captivePresets)
-        )
-        binding.etCaptiveUrl.setText(captivePresets.first(), false)
+        binding.tilNtpServer.setEndIconOnClickListener { v ->
+            SpringMotion.haptic(v)
+            val current = binding.etNtpServer.text?.toString()?.trim()
+            Md3BottomSheet.showOptionPicker(
+                context = requireContext(),
+                title = "选择 NTP 时间服务器",
+                options = ntpPresets,
+                selectedValue = current
+            ) { _, selected ->
+                binding.etNtpServer.setText(selected)
+                binding.etNtpServer.setSelection(selected.length)
+            }
+        }
+
+        binding.tilCaptiveUrl.setEndIconOnClickListener { v ->
+            SpringMotion.haptic(v)
+            val current = binding.etCaptiveUrl.text?.toString()?.trim()
+            Md3BottomSheet.showOptionPicker(
+                context = requireContext(),
+                title = "选择网络检测服务器 (204)",
+                options = captivePresets,
+                selectedValue = current
+            ) { _, selected ->
+                binding.etCaptiveUrl.setText(selected)
+                binding.etCaptiveUrl.setSelection(selected.length)
+            }
+        }
 
         refreshCurrentSettings()
 
-        binding.btnNtpReset.setOnClickListener {
+        binding.btnNtpReset.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             viewLifecycleOwner.lifecycleScope.launch {
                 val ok = ToolboxKit.putGlobalSetting(requireContext(), "ntp_server", "") ||
                     PrivilegeManager.exec("settings delete global ntp_server").success
                 handleSettingResult(ok, "已恢复默认 NTP")
             }
         }
-        binding.btnNtpApply.setOnClickListener {
-            val host = binding.etNtpServer.text.toString().trim()
+        binding.btnNtpApply.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            val host = binding.etNtpServer.text?.toString()?.trim().orEmpty()
             if (host.isNotEmpty()) {
                 viewLifecycleOwner.lifecycleScope.launch {
                     val ok = ToolboxKit.putGlobalSetting(requireContext(), "ntp_server", host)
@@ -75,14 +101,16 @@ class NetworkToolsFragment : Fragment() {
             }
         }
 
-        binding.btnCaptiveDisable.setOnClickListener {
+        binding.btnCaptiveDisable.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             viewLifecycleOwner.lifecycleScope.launch {
                 val ok = ToolboxKit.putGlobalSetting(requireContext(), "captive_portal_mode", "0")
                 handleSettingResult(ok, "已关闭网络检测")
             }
         }
-        binding.btnCaptiveApply.setOnClickListener {
-            val httpsUrl = binding.etCaptiveUrl.text.toString().trim()
+        binding.btnCaptiveApply.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            val httpsUrl = binding.etCaptiveUrl.text?.toString()?.trim().orEmpty()
             if (httpsUrl.isEmpty()) {
                 toast("请输入检测地址")
                 return@setOnClickListener

@@ -1,8 +1,8 @@
 package com.N.toolbox.features.perf
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,9 +10,12 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentPerfMonitorBinding
+import com.N.toolbox.ui.SpringMotion
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class PerfMonitorFragment : Fragment() {
     private var _binding: FragmentPerfMonitorBinding? = null
@@ -28,7 +31,15 @@ class PerfMonitorFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.btnToggleOverlay.setOnClickListener {
+        ThemeManager.applyExpressiveTypography(binding.root)
+        listOf(binding.tvFpsCurrent, binding.tvFpsAvg, binding.tvFpsLow1, binding.tvRecordSummary)
+            .forEach { ThemeManager.styleTextView(it, tabularNumbers = true) }
+
+        SpringMotion.attachPressSquish(binding.btnToggleOverlay)
+        SpringMotion.attachPressSquish(binding.btnToggleRecord)
+
+        binding.btnToggleOverlay.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             viewLifecycleOwner.lifecycleScope.launch {
                 val granted = ToolboxKit.ensureOverlayPermission(requireContext())
                 if (!granted) {
@@ -46,7 +57,8 @@ class PerfMonitorFragment : Fragment() {
             }
         }
 
-        binding.btnToggleRecord.setOnClickListener {
+        binding.btnToggleRecord.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             if (!PerfStatsHolder.overlayRunning.value) {
                 Toast.makeText(requireContext(), "请先开启浮窗", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -57,6 +69,12 @@ class PerfMonitorFragment : Fragment() {
             requireContext().startService(intent)
         }
 
+        val accentColor = ThemeManager.resolveColor(
+            requireContext(),
+            androidx.appcompat.R.attr.colorPrimary,
+            0xFF1A62D6.toInt()
+        )
+
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.overlayRunning.collect { running ->
                 binding.btnToggleOverlay.text = if (running) "关闭浮窗" else "开启浮窗"
@@ -65,23 +83,44 @@ class PerfMonitorFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.isRecording.collect { rec ->
-                binding.btnToggleRecord.text = if (rec) "停止并导出 CSV" else "开始录帧"
+                binding.btnToggleRecord.text = if (rec) "停止并导出" else "开始录帧"
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.fpsHistory.collect { samples ->
-                binding.chartFps.setData(samples, Color.parseColor("#0B57D0"), " FPS")
+                binding.chartFps.setData(samples, accentColor, " FPS", minSpan = 10f, smooth = true)
+                if (samples.isEmpty()) {
+                    binding.tvFpsCurrent.text = "--"
+                    binding.tvFpsAvg.text = "--"
+                    binding.tvFpsLow1.text = "--"
+                } else {
+                    val cur = samples.last()
+                    val avg = samples.average().toFloat()
+                    val sorted = samples.sorted()
+                    val lowCount = (sorted.size * 0.01f).toInt().coerceAtLeast(1)
+                    val low1 = sorted.take(lowCount).average().toFloat()
+                    binding.tvFpsCurrent.text = String.format(Locale.US, "%.1f", cur)
+                    binding.tvFpsAvg.text = String.format(Locale.US, "%.1f", avg)
+                    binding.tvFpsLow1.text = String.format(Locale.US, "%.1f", low1)
+                }
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.lastSummary.collect { summary ->
                 if (summary != null) {
-                    binding.tvRecordSummary.text =
-                        "样本：${summary.sampleCount} · 平均：${"%.1f".format(summary.avgFps)} FPS\n" +
-                        "最低：${"%.1f".format(summary.minFps)} · 最高：${"%.1f".format(summary.maxFps)} FPS\n" +
-                        "CSV：Download/RootToolbox/fps_logs/${summary.fileName}"
+                    binding.tvRecordSummary.gravity = Gravity.START
+                    binding.tvRecordSummary.setPadding(0, 4, 0, 4)
+                    binding.tvRecordSummary.text = String.format(
+                        Locale.US,
+                        "样本 %d 帧 · 平均 %.1f FPS · 最低 %.1f / 最高 %.1f FPS\n导出路径：Download/RootToolbox/fps_logs/%s",
+                        summary.sampleCount,
+                        summary.avgFps,
+                        summary.minFps,
+                        summary.maxFps,
+                        summary.fileName
+                    )
                 }
             }
         }

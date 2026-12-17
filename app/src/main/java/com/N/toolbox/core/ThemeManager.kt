@@ -1,7 +1,9 @@
 package com.N.toolbox.core
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Build
 import android.util.TypedValue
@@ -87,12 +89,21 @@ object ThemeManager {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_NIGHT_MODE, NIGHT_FOLLOW_SYSTEM)
 
+    fun isNightModeActive(context: Context): Boolean {
+        return when (getNightModeSetting(context)) {
+            NIGHT_LIGHT -> false
+            NIGHT_DARK -> true
+            else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
     fun setNightModeSetting(context: Context, mode: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_NIGHT_MODE, mode)
             .commit()
-        applyNightMode(mode)
+        applyNightMode(context, mode)
     }
 
     fun getPaletteIndex(context: Context): Int =
@@ -107,18 +118,29 @@ object ThemeManager {
             .commit()
     }
 
-    fun applyNightMode(mode: Int) {
+    fun applyNightMode(mode: Int) = applyNightMode(null, mode)
+
+    fun applyNightMode(context: Context?, mode: Int) {
         val delegateMode = when (mode) {
             NIGHT_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
             NIGHT_DARK -> AppCompatDelegate.MODE_NIGHT_YES
             else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
         }
         AppCompatDelegate.setDefaultNightMode(delegateMode)
+        if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val umm = context.applicationContext.getSystemService(UiModeManager::class.java)
+            val platformMode = when (mode) {
+                NIGHT_LIGHT -> UiModeManager.MODE_NIGHT_NO
+                NIGHT_DARK -> UiModeManager.MODE_NIGHT_YES
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+            runCatching { umm?.setApplicationNightMode(platformMode) }
+        }
     }
 
     /** 在 Activity super.onCreate 之前调用 */
     fun applyToActivity(activity: Activity) {
-        applyNightMode(getNightModeSetting(activity))
+        applyNightMode(activity, getNightModeSetting(activity))
         val useDynamic = isDynamicColorEnabled(activity) && isDynamicColorAvailable()
         if (useDynamic) {
             DynamicColors.applyToActivityIfAvailable(activity)

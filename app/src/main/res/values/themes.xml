@@ -25,8 +25,14 @@
         <item name="colorSurfaceContainer">#E5E9F3</item>
         <item name="colorSurfaceContainerHigh">#DBE1EE</item>
         <item name="colorSurfaceContainerHighest">#CFD6E6</item>
+        <item name="colorError">#B84A44</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="colorErrorContainer">#FBE9E8</item>
+        <item name="colorOnErrorContainer">#8C2B27</item>
         <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:forceDarkAllowed">false</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolbox.BottomSheetDialog</item>
         <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
@@ -55,8 +61,19 @@
     </style>
 
     <style name="ThemeOverlay.RootToolbox.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="colorSurfaceContainerHigh">?attr/colorSurfaceContainerLow</item>
+        <item name="colorSurface">#FDFEFF</item>
+        <item name="colorSurfaceContainerLow">#FDFEFF</item>
+        <item name="colorSurfaceContainerHigh">#FDFEFF</item>
+        <item name="colorOnSurface">#14181F</item>
+        <item name="colorOnSurfaceVariant">#414652</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolbox.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolbox.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorSurface">#FDFEFF</item>
+        <item name="colorSurfaceContainerLow">#FDFEFF</item>
+        <item name="colorOnSurface">#14181F</item>
+        <item name="colorOnSurfaceVariant">#414652</item>
     </style>
 
     <style name="ShapeAppearance.RootToolbox.Dialog" parent="">
