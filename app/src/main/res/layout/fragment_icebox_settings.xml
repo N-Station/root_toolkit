@@ -118,6 +118,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="保存" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPinShortcut"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="添加桌面快捷方式" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

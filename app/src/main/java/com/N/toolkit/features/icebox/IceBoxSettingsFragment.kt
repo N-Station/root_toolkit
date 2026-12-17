@@ -1,5 +1,9 @@
 package com.N.toolkit.features.icebox
 
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -7,7 +11,10 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.N.toolkit.R
 import com.N.toolkit.databinding.FragmentIceboxSettingsBinding
+import com.N.toolkit.ui.MainActivity
+import com.N.toolkit.ui.SpringMotion
 import com.N.toolkit.xposed.XposedConfigManager
 import com.N.toolkit.xposed.hooks.IceBoxAutoUnfreezeHook
 import kotlinx.coroutines.launch
@@ -24,8 +31,18 @@ class IceBoxSettingsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         updateCount()
-        binding.btnFreezeAll.setOnClickListener { freezeAllRunning() }
-        binding.btnSave.setOnClickListener { saveConfig() }
+        binding.btnFreezeAll.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            freezeAllRunning()
+        }
+        binding.btnSave.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            saveConfig()
+        }
+        binding.btnPinShortcut.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            pinDesktopShortcut()
+        }
         binding.swAutoUnfreeze.setOnCheckedChangeListener { _, _ ->
             if (!suppressSwitch) saveConfig()
         }
@@ -33,6 +50,28 @@ class IceBoxSettingsFragment : Fragment() {
             if (!suppressSwitch) saveConfig()
         }
         loadConfig()
+    }
+
+    private fun pinDesktopShortcut() {
+        val ctx = requireContext()
+        val sm = ctx.getSystemService(ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) {
+            toast("桌面不支持快捷方式")
+            return
+        }
+        val launchIntent = Intent(ctx, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra(MainActivity.EXTRA_OPEN_TOOL, "icebox")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val shortcut = ShortcutInfo.Builder(ctx, "shortcut_icebox")
+            .setShortLabel("冰箱")
+            .setLongLabel("冰箱")
+            .setIcon(Icon.createWithResource(ctx, R.mipmap.ic_launcher))
+            .setIntent(launchIntent)
+            .build()
+        val requested = sm.requestPinShortcut(shortcut, null)
+        toast(if (requested) "已请求添加到桌面" else "添加失败")
     }
 
     private fun updateCount() {

@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
@@ -13,12 +12,9 @@ import androidx.core.content.ContextCompat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.ListView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.N.toolkit.R
 import com.N.toolkit.core.ToolboxKit
 import com.N.toolkit.ui.SpringMotion
@@ -490,23 +486,14 @@ class MiscToolsFragment : Fragment() {
             }
 
             val ctx = requireContext()
-            val display = entries.map { "${it.first}\n密码: ${it.second}" }
-            val listView = ListView(ctx).apply {
-                adapter = ArrayAdapter(ctx, android.R.layout.simple_list_item_1, display)
-                divider = ColorDrawable(ctx.getColor(R.color.text_secondary)).apply { alpha = 60 }
-                dividerHeight = 2
-                setPadding(16, 8, 16, 8)
-            }
-            val dialog = MaterialAlertDialogBuilder(ctx)
-                .setTitle("已保存的 Wi-Fi (${entries.size})")
-                .setView(listView)
-                .setNegativeButton("关闭", null)
-                .show()
-            listView.setOnItemClickListener { _, _, idx, _ ->
+            com.N.toolkit.ui.Md3BottomSheet.showOptionPicker(
+                context = ctx,
+                title = "已保存 Wi-Fi (${entries.size})",
+                options = entries.map { "${it.first}\n密码: ${it.second}" }
+            ) { idx, _ ->
                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                 cm.setPrimaryClip(ClipData.newPlainText("wifi_psk", entries[idx].second))
                 toast("已复制 ${entries[idx].first} 密码")
-                dialog.dismiss()
             }
         }
     }

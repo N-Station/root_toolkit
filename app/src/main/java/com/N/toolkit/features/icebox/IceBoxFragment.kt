@@ -1,10 +1,15 @@
 package com.N.toolkit.features.icebox
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -20,6 +25,16 @@ class IceBoxFragment : Fragment() {
     private val binding get() = _binding!!
 
     private lateinit var adapter: IceBoxAdapter
+    private var pkgReceiverRegistered = false
+
+    private val pkgChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val changedPkg = intent?.data?.schemeSpecificPart ?: return
+            if (IceBoxHelper.cachedApps.any { it.packageName == changedPkg }) {
+                refreshStatesOnly()
+            }
+        }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentIceboxBinding.inflate(inflater, container, false)
@@ -54,12 +69,42 @@ class IceBoxFragment : Fragment() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!pkgReceiverRegistered) {
+            val filter = IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply {
+                addDataScheme("package")
+            }
+            ContextCompat.registerReceiver(
+                requireContext(),
+                pkgChangedReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            pkgReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (pkgReceiverRegistered) {
+            try {
+                requireContext().unregisterReceiver(pkgChangedReceiver)
+            } catch (_: Exception) {
+            }
+            pkgReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
-        if (IceBoxHelper.cachedApps.isNotEmpty()) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                renderList(IceBoxHelper.refreshFrozenStates(requireContext()))
-            }
+        refreshStatesOnly()
+    }
+
+    private fun refreshStatesOnly() {
+        if (IceBoxHelper.cachedApps.isEmpty() || _binding == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            renderList(IceBoxHelper.refreshFrozenStates(requireContext()))
         }
     }
 

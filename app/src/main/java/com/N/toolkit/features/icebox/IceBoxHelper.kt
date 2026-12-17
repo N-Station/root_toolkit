@@ -46,10 +46,18 @@ object IceBoxHelper {
         val current = cachedApps
         if (current.isEmpty()) return@withContext current
         val pm = context.applicationContext.packageManager
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
         val updated = current.map { item ->
             val enabled = try {
                 val state = pm.getApplicationEnabledSetting(item.packageName)
-                state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+                val infoEnabled = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong())).enabled
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(item.packageName, flags).enabled
+                }
+                infoEnabled &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
                     state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
                     state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
             } catch (_: Exception) {

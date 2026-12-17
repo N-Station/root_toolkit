@@ -28,6 +28,7 @@ import com.N.toolkit.core.PrivilegeMode
 import com.N.toolkit.core.ThemeManager
 import com.N.toolkit.databinding.ActivityMainBinding
 import com.N.toolkit.features.global.GlobalSettingsFragment
+import com.N.toolkit.features.icebox.IceBoxFragment
 import com.N.toolkit.features.global.ToolboxMonitorService
 import com.N.toolkit.features.perf.PerfStatsHolder
 import kotlinx.coroutines.launch
@@ -116,6 +117,23 @@ class MainActivity : AppCompatActivity() {
             binding.detailScrim.visibility = View.VISIBLE
             binding.detailScrim.alpha = 0.36f
             backCallback.isEnabled = true
+        } else {
+            handleOpenToolIntent(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenToolIntent(intent)
+    }
+
+    private fun handleOpenToolIntent(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_OPEN_TOOL) == "icebox") {
+            intent.removeExtra(EXTRA_OPEN_TOOL)
+            binding.root.post {
+                openToolFragment(IceBoxFragment(), "冰箱")
+            }
         }
     }
 
@@ -424,6 +442,7 @@ class MainActivity : AppCompatActivity() {
         ).toInt()
 
     companion object {
+        const val EXTRA_OPEN_TOOL = "extra_open_tool"
         private const val STATE_TAB_ID = "state_tab_id"
         private const val STATE_DETAIL_OPEN = "state_detail_open"
         private const val STATE_DETAIL_TITLE = "state_detail_title"
