@@ -23,7 +23,7 @@ class IceBoxAdapter(
     private val onLongClick: (AppInfoItem) -> Unit
 ) : ListAdapter<AppInfoItem, IceBoxAdapter.VH>(DIFF) {
 
-    private val iconCache = LruCache<String, Drawable>(160)
+    private val iconCache = LruCache<String, Drawable>(64)
 
     class VH(val b: ItemIceboxAppBinding) : RecyclerView.ViewHolder(b.root) {
         var iconJob: Job? = null
@@ -37,11 +37,7 @@ class IceBoxAdapter(
         val item = getItem(position)
         holder.b.tvAppName.text = item.appName
         holder.b.tvPackageName.text = if (item.isSystem) "${item.packageName} · 系统" else item.packageName
-        holder.b.tvStatus.text = if (item.isEnabled) {
-            "运行中 · 点击直接打开"
-        } else {
-            "已冻结 · 点击解冻并打开"
-        }
+        holder.b.tvState.text = if (item.isEnabled) "运行中" else "已冻结"
         holder.b.ivIcon.alpha = if (item.isEnabled) 1.0f else 0.52f
 
         holder.iconJob?.cancel()

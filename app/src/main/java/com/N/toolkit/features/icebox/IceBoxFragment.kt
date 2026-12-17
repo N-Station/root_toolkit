@@ -40,6 +40,8 @@ class IceBoxFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         adapter = IceBoxAdapter(
+            context = requireContext(),
+            scope = viewLifecycleOwner.lifecycleScope,
             onClick = { onAppCardClick(it) },
             onLongClick = { showAppActionDialog(it) }
         )
@@ -108,8 +110,7 @@ class IceBoxFragment : Fragment() {
     private fun showAppActionDialog(app: AppInfoItem) {
         val actions = arrayOf(if (app.isEnabled) "冻结" else "解冻", "移出冰箱")
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("${app.appName}
-${app.packageName}")
+            .setTitle("${app.appName}\n${app.packageName}")
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> toggleFreeze(app)
@@ -149,7 +150,7 @@ ${app.packageName}")
             context = requireContext(),
             scope = viewLifecycleOwner.lifecycleScope,
             title = "添加应用",
-            excludePackages = existing
+            baseFilter = { it.packageName !in existing }
         ) { picked ->
             viewLifecycleOwner.lifecycleScope.launch {
                 IceBoxHelper.addManagedPackage(requireContext(), picked.packageName)
