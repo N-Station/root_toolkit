@@ -249,7 +249,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         private val pendingTasks = ConcurrentHashMap<String, Runnable>()
         private val recentUnfreezeTime = ConcurrentHashMap<String, Long>()
 
-        private val workerThread = HandlerThread("RootToolboxIceBoxWorker").apply { start() }
+        private val workerThread = HandlerThread("RootToolkitIceBoxWorker").apply { start() }
         private val workerHandler = Handler(workerThread.looper)
     }
 }
