@@ -50,6 +50,10 @@ data class PartitionItem(
 }
 
 class PartitionBackupFragment : Fragment() {
+    companion object {
+        @Volatile
+        private var cachedPartitions: List<PartitionItem> = emptyList()
+    }
     private var _binding: FragmentPartitionBackupBinding? = null
     private val binding get() = _binding!!
 
@@ -159,7 +163,6 @@ class PartitionBackupFragment : Fragment() {
     private fun loadPartitions() {
         if (cachedPartitions.isNotEmpty()) {
             allPartitions = cachedPartitions
-            cachedPartitions = allPartitions
             binding.progressPartitions.visibility = View.GONE
             applyFilter()
             return
@@ -222,6 +225,7 @@ class PartitionBackupFragment : Fragment() {
                     )
                 }
                 .sortedBy { it.name.lowercase() }
+            cachedPartitions = allPartitions
             binding.progressPartitions.visibility = View.GONE
             applyFilter()
         }
