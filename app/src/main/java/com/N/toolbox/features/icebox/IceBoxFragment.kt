@@ -333,7 +333,7 @@ class IceBoxFragment : Fragment() {
                 text = if (active) {
                     "模块状态：已激活（修改配置实时生效）"
                 } else {
-                    "模块状态：未激活（请在 LSPosed 中勾选「系统框架」与 RootToolbox）"
+                    "模块状态：未激活（请在 LSPosed 中勾选「系统框架」与 RootToolkit）"
                 }
                 textSize = 13f
                 setPadding(0, 0, 0, 20)
