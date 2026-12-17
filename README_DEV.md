@@ -1,8 +1,8 @@
-# RootToolbox 开发文档
+# RootToolkit 开发文档
 
 ## 1. 架构概览与模块化隔离
 
-包名：`com.N.toolbox`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 28`）。单 `:app` 模块 + `ViewBinding` + `Material Design 3 Expressive (MD3E)`（Dynamic Color / 3 模式深浅色 / 7 色主题调色板 / 无边框色阶容器 / 悬浮胶囊导航栏） + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
+包名：`com.N.toolkit`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 28`）。单 `:app` 模块 + `ViewBinding` + `Material Design 3 Expressive (MD3E)`（Dynamic Color / 3 模式深浅色 / 7 色主题调色板 / 无边框色阶容器 / 悬浮胶囊导航栏） + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
 
 ```text
 app/src/main/java/com/N/toolbox/

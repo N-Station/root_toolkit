@@ -10,7 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://api.xposed.info/")
     }
 }
-rootProject.name = "RootToolbox"
+rootProject.name = "RootToolkit"
 include(":app")

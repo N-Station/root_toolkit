@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base Dark Theme: Deep charcoal canvas + clearly lifted tonal containers (zero 1dp strokes) -->
-    <style name="Theme.RootToolbox" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.RootToolkit" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#ADC8FF</item>
         <item name="colorOnPrimary">#002F77</item>
         <item name="colorPrimaryContainer">#0045A6</item>
@@ -31,24 +31,24 @@
         <item name="colorOnErrorContainer">#F2B8B5</item>
         <item name="android:colorBackground">?attr/colorSurface</item>
         <item name="android:forceDarkAllowed">false</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
-        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolbox.BottomSheetDialog</item>
-        <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolbox.Large</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolkit.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolkit.BottomSheetDialog</item>
+        <item name="materialButtonStyle">@style/Widget.RootToolkit.Button</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolkit.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolkit.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolkit.Large</item>
     </style>
 
-    <style name="ThemeOverlay.RootToolbox.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <style name="ThemeOverlay.RootToolkit.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurface">#1A1E26</item>
         <item name="colorSurfaceContainerLow">#1A1E26</item>
         <item name="colorSurfaceContainerHigh">#1A1E26</item>
         <item name="colorOnSurface">#E6E8F0</item>
         <item name="colorOnSurfaceVariant">#C4C7D2</item>
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolbox.Dialog</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolkit.Dialog</item>
     </style>
 
-    <style name="ThemeOverlay.RootToolbox.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+    <style name="ThemeOverlay.RootToolkit.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="colorSurface">#1A1E26</item>
         <item name="colorSurfaceContainerLow">#1A1E26</item>
         <item name="colorOnSurface">#E6E8F0</item>
@@ -57,7 +57,7 @@
 
     <!-- 7-color MD3E Dark tonal palettes with crisp surface-to-card contrast -->
     <!-- 0: Google Blue -->
-    <style name="ThemeOverlay.RootToolbox.Blue" parent="">
+    <style name="ThemeOverlay.RootToolkit.Blue" parent="">
         <item name="colorPrimary">#ADC8FF</item>
         <item name="colorOnPrimary">#002F77</item>
         <item name="colorPrimaryContainer">#0045A6</item>
@@ -79,7 +79,7 @@
     </style>
 
     <!-- 1: Teal Cyan -->
-    <style name="ThemeOverlay.RootToolbox.Teal" parent="">
+    <style name="ThemeOverlay.RootToolkit.Teal" parent="">
         <item name="colorPrimary">#80D6C9</item>
         <item name="colorOnPrimary">#003731</item>
         <item name="colorPrimaryContainer">#005048</item>
@@ -101,7 +101,7 @@
     </style>
 
     <!-- 2: Indigo Violet -->
-    <style name="ThemeOverlay.RootToolbox.Indigo" parent="">
+    <style name="ThemeOverlay.RootToolkit.Indigo" parent="">
         <item name="colorPrimary">#C9BEFF</item>
         <item name="colorOnPrimary">#2F1870</item>
         <item name="colorPrimaryContainer">#453087</item>
@@ -123,7 +123,7 @@
     </style>
 
     <!-- 3: Coral Terracotta -->
-    <style name="ThemeOverlay.RootToolbox.Coral" parent="">
+    <style name="ThemeOverlay.RootToolkit.Coral" parent="">
         <item name="colorPrimary">#FFB4A8</item>
         <item name="colorOnPrimary">#680F06</item>
         <item name="colorPrimaryContainer">#902619</item>
@@ -145,7 +145,7 @@
     </style>
 
     <!-- 4: Amber Ochre -->
-    <style name="ThemeOverlay.RootToolbox.Amber" parent="">
+    <style name="ThemeOverlay.RootToolkit.Amber" parent="">
         <item name="colorPrimary">#FFB870</item>
         <item name="colorOnPrimary">#4A2800</item>
         <item name="colorPrimaryContainer">#693C00</item>
@@ -167,7 +167,7 @@
     </style>
 
     <!-- 5: Forest Sage -->
-    <style name="ThemeOverlay.RootToolbox.Green" parent="">
+    <style name="ThemeOverlay.RootToolkit.Green" parent="">
         <item name="colorPrimary">#8FD88C</item>
         <item name="colorOnPrimary">#00390B</item>
         <item name="colorPrimaryContainer">#085316</item>
@@ -189,7 +189,7 @@
     </style>
 
     <!-- 6: Rose Berry -->
-    <style name="ThemeOverlay.RootToolbox.Rose" parent="">
+    <style name="ThemeOverlay.RootToolkit.Rose" parent="">
         <item name="colorPrimary">#FFB0C8</item>
         <item name="colorOnPrimary">#63002F</item>
         <item name="colorPrimaryContainer">#81043D</item>

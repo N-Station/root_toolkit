@@ -121,7 +121,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <com.N.toolbox.ui.SegmentedPillTabView
+                <com.N.toolkit.ui.SegmentedPillTabView
                     android:id="@+id/segSchedulerMode"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

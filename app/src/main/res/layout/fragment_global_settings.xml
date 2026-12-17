@@ -54,7 +54,7 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
-                <com.N.toolbox.ui.SegmentedPillTabView
+                <com.N.toolkit.ui.SegmentedPillTabView
                     android:id="@+id/segNightMode"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

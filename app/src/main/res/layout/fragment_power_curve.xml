@@ -45,7 +45,7 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="13sp" />
 
-                <com.N.toolbox.features.perf.SimpleLineChartView
+                <com.N.toolkit.features.perf.SimpleLineChartView
                     android:id="@+id/chartPower"
                     android:layout_width="match_parent"
                     android:layout_height="180dp"
@@ -59,7 +59,7 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="13sp" />
 
-                <com.N.toolbox.features.perf.SimpleLineChartView
+                <com.N.toolkit.features.perf.SimpleLineChartView
                     android:id="@+id/chartTemp"
                     android:layout_width="match_parent"
                     android:layout_height="180dp"

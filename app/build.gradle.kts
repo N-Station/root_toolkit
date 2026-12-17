@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.N.toolbox"
+    namespace = "com.N.toolkit"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.N.toolbox"
+        applicationId = "com.N.toolkit"
         minSdk = 28
         targetSdk = 37
         versionCode = 4
@@ -46,8 +46,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             val ksPath = System.getenv("KEYSTORE_FILE")
             if (!ksPath.isNullOrBlank() && File(ksPath).exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -84,4 +84,5 @@ dependencies {
 
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    compileOnly("de.robv.android.xposed:api:82")
 }

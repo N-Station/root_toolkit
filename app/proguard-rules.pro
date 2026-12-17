@@ -1,2 +1,1 @@
--keep class com.N.toolbox.core.ShellUserService { *; }
--keep class com.N.toolbox.IShellService** { *; }
+# Release obfuscation/minification is disabled (isMinifyEnabled = false).

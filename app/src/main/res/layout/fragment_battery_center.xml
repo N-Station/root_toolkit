@@ -16,7 +16,7 @@
     android:paddingBottom="24dp">
 
         <!-- Centered Full-Width MD3E Segmented Pill Tabs with Spring Sliding Indicator -->
-        <com.N.toolbox.ui.SegmentedPillTabView
+        <com.N.toolkit.ui.SegmentedPillTabView
             android:id="@+id/batteryTabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
@@ -50,7 +50,7 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.N.toolbox.features.power.BatteryRingView
+                        <com.N.toolkit.features.power.BatteryRingView
                             android:id="@+id/batteryRingView"
                             android:layout_width="104dp"
                             android:layout_height="104dp" />
@@ -100,7 +100,7 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <com.N.toolbox.features.perf.SimpleLineChartView
+                    <com.N.toolkit.features.perf.SimpleLineChartView
                         android:id="@+id/chartOverviewLevel"
                         android:layout_width="match_parent"
                         android:layout_height="136dp"
@@ -466,7 +466,7 @@
                             android:textSize="12sp" />
                     </LinearLayout>
 
-                    <com.N.toolbox.features.power.DualBarChartView
+                    <com.N.toolkit.features.power.DualBarChartView
                         android:id="@+id/dualBarChartView"
                         android:layout_width="match_parent"
                         android:layout_height="170dp"
@@ -505,7 +505,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <com.N.toolbox.ui.SegmentedPillTabView
+                <com.N.toolkit.ui.SegmentedPillTabView
                     android:id="@+id/curveWindowTabs"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -558,7 +558,7 @@
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp" />
 
-                    <com.N.toolbox.features.perf.SimpleLineChartView
+                    <com.N.toolkit.features.perf.SimpleLineChartView
                         android:id="@+id/chartCurvePower"
                         android:layout_width="match_parent"
                         android:layout_height="155dp"
@@ -601,7 +601,7 @@
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp" />
 
-                    <com.N.toolbox.features.perf.SimpleLineChartView
+                    <com.N.toolkit.features.perf.SimpleLineChartView
                         android:id="@+id/chartCurveCurrent"
                         android:layout_width="match_parent"
                         android:layout_height="155dp"
@@ -644,7 +644,7 @@
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp" />
 
-                    <com.N.toolbox.features.perf.SimpleLineChartView
+                    <com.N.toolkit.features.perf.SimpleLineChartView
                         android:id="@+id/chartCurveTemp"
                         android:layout_width="match_parent"
                         android:layout_height="155dp"
@@ -782,7 +782,7 @@
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
-                    <com.N.toolbox.features.power.HourlyHeatmapView
+                    <com.N.toolkit.features.power.HourlyHeatmapView
                         android:id="@+id/hourlyHeatmapView"
                         android:layout_width="match_parent"
                         android:layout_height="196dp"

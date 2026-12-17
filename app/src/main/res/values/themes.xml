@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base Light Theme: High-contrast MD3E tonal hierarchy (zero 1dp strokes) -->
-    <style name="Theme.RootToolbox" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.RootToolkit" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#1A62D6</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#D3E2FF</item>
@@ -31,58 +31,58 @@
         <item name="colorOnErrorContainer">#8C2B27</item>
         <item name="android:colorBackground">?attr/colorSurface</item>
         <item name="android:forceDarkAllowed">false</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolbox.Dialog</item>
-        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolbox.BottomSheetDialog</item>
-        <item name="materialButtonStyle">@style/Widget.RootToolbox.Button</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolbox.Small</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolbox.Medium</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolbox.Large</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolkit.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolkit.BottomSheetDialog</item>
+        <item name="materialButtonStyle">@style/Widget.RootToolkit.Button</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolkit.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolkit.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolkit.Large</item>
     </style>
 
-    <style name="ShapeAppearance.RootToolbox.Small" parent="">
+    <style name="ShapeAppearance.RootToolkit.Small" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">16dp</item>
     </style>
 
-    <style name="ShapeAppearance.RootToolbox.Medium" parent="">
+    <style name="ShapeAppearance.RootToolkit.Medium" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">24dp</item>
     </style>
 
-    <style name="ShapeAppearance.RootToolbox.Large" parent="">
+    <style name="ShapeAppearance.RootToolkit.Large" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">28dp</item>
     </style>
 
-    <style name="Widget.RootToolbox.Button" parent="Widget.Material3.Button">
+    <style name="Widget.RootToolkit.Button" parent="Widget.Material3.Button">
         <item name="cornerRadius">20dp</item>
         <item name="android:insetTop">2dp</item>
         <item name="android:insetBottom">2dp</item>
     </style>
 
-    <style name="ThemeOverlay.RootToolbox.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <style name="ThemeOverlay.RootToolkit.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurface">#FDFEFF</item>
         <item name="colorSurfaceContainerLow">#FDFEFF</item>
         <item name="colorSurfaceContainerHigh">#FDFEFF</item>
         <item name="colorOnSurface">#14181F</item>
         <item name="colorOnSurfaceVariant">#414652</item>
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolbox.Dialog</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolkit.Dialog</item>
     </style>
 
-    <style name="ThemeOverlay.RootToolbox.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+    <style name="ThemeOverlay.RootToolkit.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="colorSurface">#FDFEFF</item>
         <item name="colorSurfaceContainerLow">#FDFEFF</item>
         <item name="colorOnSurface">#14181F</item>
         <item name="colorOnSurfaceVariant">#414652</item>
     </style>
 
-    <style name="ShapeAppearance.RootToolbox.Dialog" parent="">
+    <style name="ShapeAppearance.RootToolkit.Dialog" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">28dp</item>
     </style>
 
     <!-- MD3E Borderless Filled TextInputLayout styles -->
-    <style name="Widget.RootToolbox.TextInputLayout" parent="Widget.Material3.TextInputLayout.FilledBox">
+    <style name="Widget.RootToolkit.TextInputLayout" parent="Widget.Material3.TextInputLayout.FilledBox">
         <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
         <item name="boxStrokeWidth">0dp</item>
         <item name="boxStrokeWidthFocused">0dp</item>
@@ -92,7 +92,7 @@
         <item name="boxCornerRadiusBottomEnd">16dp</item>
     </style>
 
-    <style name="Widget.RootToolbox.ExposedDropdownMenu" parent="Widget.Material3.TextInputLayout.FilledBox.ExposedDropdownMenu">
+    <style name="Widget.RootToolkit.ExposedDropdownMenu" parent="Widget.Material3.TextInputLayout.FilledBox.ExposedDropdownMenu">
         <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
         <item name="boxStrokeWidth">0dp</item>
         <item name="boxStrokeWidthFocused">0dp</item>
@@ -104,7 +104,7 @@
 
     <!-- 7-color MD3E Light tonal palettes with enhanced surface-to-card contrast -->
     <!-- 0: Google Blue -->
-    <style name="ThemeOverlay.RootToolbox.Blue" parent="">
+    <style name="ThemeOverlay.RootToolkit.Blue" parent="">
         <item name="colorPrimary">#1A62D6</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#D3E2FF</item>
@@ -126,7 +126,7 @@
     </style>
 
     <!-- 1: Teal Cyan -->
-    <style name="ThemeOverlay.RootToolbox.Teal" parent="">
+    <style name="ThemeOverlay.RootToolkit.Teal" parent="">
         <item name="colorPrimary">#006B60</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#97EFE2</item>
@@ -148,7 +148,7 @@
     </style>
 
     <!-- 2: Indigo Violet -->
-    <style name="ThemeOverlay.RootToolbox.Indigo" parent="">
+    <style name="ThemeOverlay.RootToolkit.Indigo" parent="">
         <item name="colorPrimary">#5D48A1</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#E2DAFF</item>
@@ -170,7 +170,7 @@
     </style>
 
     <!-- 3: Coral Terracotta -->
-    <style name="ThemeOverlay.RootToolbox.Coral" parent="">
+    <style name="ThemeOverlay.RootToolkit.Coral" parent="">
         <item name="colorPrimary">#B33E2E</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#FFD5CE</item>
@@ -192,7 +192,7 @@
     </style>
 
     <!-- 4: Amber Ochre -->
-    <style name="ThemeOverlay.RootToolbox.Amber" parent="">
+    <style name="ThemeOverlay.RootToolkit.Amber" parent="">
         <item name="colorPrimary">#8B5000</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#FFD7B4</item>
@@ -214,7 +214,7 @@
     </style>
 
     <!-- 5: Forest Sage -->
-    <style name="ThemeOverlay.RootToolbox.Green" parent="">
+    <style name="ThemeOverlay.RootToolkit.Green" parent="">
         <item name="colorPrimary">#276B2C</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#A5F2A1</item>
@@ -236,7 +236,7 @@
     </style>
 
     <!-- 6: Rose Berry -->
-    <style name="ThemeOverlay.RootToolbox.Rose" parent="">
+    <style name="ThemeOverlay.RootToolkit.Rose" parent="">
         <item name="colorPrimary">#9F2254</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#FFD3DE</item>

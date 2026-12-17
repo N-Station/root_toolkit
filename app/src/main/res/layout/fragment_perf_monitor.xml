@@ -156,7 +156,7 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
-                <com.N.toolbox.features.perf.SimpleLineChartView
+                <com.N.toolkit.features.perf.SimpleLineChartView
                     android:id="@+id/chartFps"
                     android:layout_width="match_parent"
                     android:layout_height="190dp"

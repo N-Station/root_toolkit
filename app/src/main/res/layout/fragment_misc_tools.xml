@@ -274,7 +274,7 @@
                     android:textStyle="bold" />
 
                 <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.RootToolbox.TextInputLayout"
+                    style="@style/Widget.RootToolkit.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -311,7 +311,7 @@
                 </LinearLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.RootToolbox.TextInputLayout"
+                    style="@style/Widget.RootToolkit.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -373,7 +373,7 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
-                <com.N.toolbox.ui.SegmentedPillTabView
+                <com.N.toolkit.ui.SegmentedPillTabView
                     android:id="@+id/segSimSlot"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -381,7 +381,7 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilSimCountry"
-                    style="@style/Widget.RootToolbox.TextInputLayout"
+                    style="@style/Widget.RootToolkit.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -394,15 +394,13 @@
                         android:id="@+id/etSimCountry"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:cursorVisible="false"
-                        android:focusable="false"
-                        android:inputType="none" />
+                        android:inputType="textCapCharacters"
+                        android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilNetCountry"
-                    style="@style/Widget.RootToolbox.TextInputLayout"
+                    style="@style/Widget.RootToolkit.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -415,14 +413,12 @@
                         android:id="@+id/etNetCountry"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:cursorVisible="false"
-                        android:focusable="false"
-                        android:inputType="none" />
+                        android:inputType="textCapCharacters"
+                        android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.RootToolbox.TextInputLayout"
+                    style="@style/Widget.RootToolkit.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"

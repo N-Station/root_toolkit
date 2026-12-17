@@ -20,7 +20,7 @@
         android:textColorHint="?attr/colorOnSurfaceVariant"
         android:textSize="14sp" />
 
-    <com.N.toolbox.ui.SegmentedPillTabView
+    <com.N.toolkit.ui.SegmentedPillTabView
         android:id="@+id/segAppTabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
