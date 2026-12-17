@@ -1,7 +1,7 @@
 # AI Agent 开发与协作规范 (agent.md)
 
 ## 1. 项目定位与技术栈
-- **项目名称**: `RootToolbox`（包名 `com.N.toolbox`）
+- **项目名称**: `RootToolkit`（包名 `com.N.toolbox`）
 - **目标平台**: Android 17 (`targetSdk = 37`, `compileSdk = 36`, `minSdk = 28`)，开启全局预见返回（`enableOnBackInvokedCallback="true"`）。
 - **UI 风格**: 原生 Android 17 Settings Material 3 DayNight（`MaterialCardView` 22dp 圆角、`MaterialAlertDialogBuilder` 28dp 圆角、`MaterialSwitch`、可编辑 `ExposedDropdownMenu`）。
 - **构建工具**: Gradle 8.11.1 + AGP 8.9.0 + Kotlin 2.1.0 + JDK 17，单 `:app` 模块，严禁引入重型第三方框架。
