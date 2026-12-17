@@ -21,6 +21,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.RootToolbox">
 
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="RootToolbox LSPosed 扩展（含极简冰箱自动解冻回冻）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -34,6 +47,19 @@
         <activity
             android:name=".ui.AuthActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".features.icebox.IceBoxShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.N.toolbox.icebox.ACTION_LAUNCH_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".features.perf.PerfOverlayService"
