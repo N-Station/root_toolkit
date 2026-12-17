@@ -51,11 +51,11 @@ class PowerCurveFragment : Fragment() {
                         appendLine("$tStr,$w,$temp")
                     }
                 }
-                AppManagerHelper.saveToDownloads(requireContext(), "RootToolbox/power_logs", fileName, "text/csv") {
+                AppManagerHelper.saveToDownloads(requireContext(), "RootToolkit/power_logs", fileName, "text/csv") {
                     it.write(csv.toByteArray())
                 }
             }.onSuccess {
-                Toast.makeText(requireContext(), "已导出: Download/RootToolbox/power_logs/$fileName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "已导出: Download/RootToolkit/power_logs/$fileName", Toast.LENGTH_SHORT).show()
             }.onFailure { e ->
                 ToolboxKit.logFeatureError("充放电曲线", e.message)
                 Toast.makeText(requireContext(), "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
