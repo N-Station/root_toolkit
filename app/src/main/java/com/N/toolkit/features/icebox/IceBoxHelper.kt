@@ -1,7 +1,6 @@
 package com.N.toolkit.features.icebox
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.core.ShellResult
@@ -144,16 +143,11 @@ object IceBoxHelper {
             if (!enableRes.success) {
                 throw IllegalStateException("解冻失败，请检查 Root 权限")
             }
-            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-            if (launchIntent != null) {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                withContext(Dispatchers.Main) {
-                    context.startActivity(launchIntent)
-                }
-            } else {
-                val monkeyRes = ToolboxKit.execShell("monkey -p $packageName -c android.intent.category.LAUNCHER 1", log = false)
-                if (!monkeyRes.success) throw IllegalStateException("未找到启动入口")
-            }
+            val startRes = ToolboxKit.execShell(
+                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $packageName",
+                log = false
+            )
+            if (!startRes.success) throw IllegalStateException("未找到启动入口")
         }
     }
 }
