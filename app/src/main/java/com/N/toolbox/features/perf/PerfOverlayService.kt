@@ -279,7 +279,7 @@ class PerfOverlayService : Service() {
             runCatching {
                 AppManagerHelper.saveToDownloads(
                     this@PerfOverlayService,
-                    "RootToolbox/fps_logs",
+                    "RootToolkit/fps_logs",
                     fileName,
                     "text/csv"
                 ) { out ->
