@@ -3,6 +3,7 @@ package com.N.toolbox.core
 import androidx.fragment.app.Fragment
 import com.N.toolbox.features.appmanager.AppManagerFragment
 import com.N.toolbox.features.global.GlobalSettingsFragment
+import com.N.toolbox.features.icebox.IceBoxFragment
 import com.N.toolbox.features.misc.MiscToolsFragment
 import com.N.toolbox.features.network.NetworkToolsFragment
 import com.N.toolbox.features.partition.PartitionBackupFragment
@@ -33,6 +34,13 @@ object ToolMenuRegistry {
             subtitle = "列表 / 冻结 / 卸载与模块覆盖 / 提取",
             requiredMode = PrivilegeMode.NONE,
             creator = { AppManagerFragment() }
+        ),
+        ToolMenuItem(
+            id = "icebox",
+            title = "极简冰箱",
+            subtitle = "应用冻结 / 桌面图标 / LSPosed 自动解冻",
+            requiredMode = PrivilegeMode.ROOT,
+            creator = { IceBoxFragment() }
         ),
         ToolMenuItem(
             id = "network_tools",
