@@ -38,14 +38,20 @@ class IceBoxFragment : Fragment() {
         binding.recyclerIceBox.itemAnimator = null
         binding.recyclerIceBox.adapter = adapter
 
+        binding.swipeRefreshIceBox.setOnRefreshListener {
+            reloadManagedApps(forceRefresh = true)
+        }
         binding.btnAddApp.setOnClickListener { showAddAppDialog() }
         binding.btnSettings.setOnClickListener {
             (activity as? MainActivity)?.openToolFragment(IceBoxSettingsFragment(), "冰箱设置")
         }
 
-        // 先同步渲染缓存，避免进入页面卡顿或空白闪烁
-        renderList(IceBoxHelper.cachedApps)
-        reloadManagedApps()
+        // 优先使用内存缓存；仅在缓存为空且存在受管应用时自动加载，其余靠下拉刷新或添加应用时刷新
+        val cached = IceBoxHelper.cachedApps
+        renderList(cached)
+        if (cached.isEmpty() && IceBoxHelper.getManagedPackagesLocal(requireContext()).isNotEmpty()) {
+            reloadManagedApps(forceRefresh = false)
+        }
     }
 
     private fun renderList(list: List<AppInfoItem>) {
@@ -54,10 +60,13 @@ class IceBoxFragment : Fragment() {
         binding.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun reloadManagedApps() {
+    private fun reloadManagedApps(forceRefresh: Boolean) {
         viewLifecycleOwner.lifecycleScope.launch {
-            val apps = IceBoxHelper.loadManagedApps(requireContext())
-            renderList(apps)
+            val apps = IceBoxHelper.loadManagedApps(requireContext(), forceRefresh = forceRefresh)
+            if (_binding != null) {
+                binding.swipeRefreshIceBox.isRefreshing = false
+                renderList(apps)
+            }
         }
     }
 
@@ -86,7 +95,7 @@ class IceBoxFragment : Fragment() {
     private fun toggleFreeze(app: AppInfoItem) {
         viewLifecycleOwner.lifecycleScope.launch {
             val res = if (app.isEnabled) IceBoxHelper.freezeApp(app.packageName) else IceBoxHelper.unfreezeApp(app.packageName)
-            if (res.success) renderList(IceBoxHelper.cachedApps) else toast("操作失败，详情见日志")
+            if (res.success) renderList(IceBoxHelper.cachedApps) else toast("操作失败，见日志")
         }
     }
 
@@ -109,7 +118,7 @@ class IceBoxFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 IceBoxHelper.addManagedPackage(requireContext(), picked)
                 IceBoxHelper.freezeApp(picked.packageName)
-                renderList(IceBoxHelper.cachedApps)
+                reloadManagedApps(forceRefresh = true)
             }
         }
     }

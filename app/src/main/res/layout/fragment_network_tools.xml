@@ -59,7 +59,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:hint="输入或点右侧图标选择 NTP 服务器"
+                    android:hint="NTP 服务器"
                     app:endIconDrawable="@drawable/ic_chevron_down"
                     app:endIconMode="custom"
                     app:endIconTint="?attr/colorOnSurfaceVariant">
@@ -125,7 +125,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:hint="输入或点右侧图标选择检测服务器 (204)"
+                    android:hint="204 服务器"
                     app:endIconDrawable="@drawable/ic_chevron_down"
                     app:endIconMode="custom"
                     app:endIconTint="?attr/colorOnSurfaceVariant">

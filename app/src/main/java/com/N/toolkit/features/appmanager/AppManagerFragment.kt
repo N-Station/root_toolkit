@@ -65,6 +65,7 @@ class AppManagerFragment : Fragment() {
             scope = viewLifecycleOwner.lifecycleScope,
             recyclerView = binding.recyclerApps,
             searchInput = binding.etSearch,
+            swipeRefresh = binding.swipeRefresh,
             progressBar = binding.progressBar,
             baseFilter = { app ->
                 when (currentTab) {

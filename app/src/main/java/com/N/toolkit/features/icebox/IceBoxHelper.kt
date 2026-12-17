@@ -62,13 +62,14 @@ object IceBoxHelper {
         return resolved
     }
 
-    suspend fun loadManagedApps(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
+    suspend fun loadManagedApps(context: Context, forceRefresh: Boolean = false): List<AppInfoItem> = withContext(Dispatchers.IO) {
+        if (!forceRefresh && cachedApps.isNotEmpty()) return@withContext cachedApps
         val managed = getManagedPackagesLocal(context)
         if (managed.isEmpty()) {
             cachedApps = emptyList()
             return@withContext emptyList()
         }
-        val byPkg = AppManagerHelper.loadApps(context).associateBy { it.packageName }
+        val byPkg = AppManagerHelper.loadApps(context, forceRefresh = forceRefresh).associateBy { it.packageName }
         val apps = managed.mapNotNull { byPkg[it] }
             .sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
         val appCtx = context.applicationContext

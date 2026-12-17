@@ -5,15 +5,16 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.N.toolkit.core.PrivilegeManager
 import com.N.toolkit.core.PrivilegeMode
+import com.N.toolkit.core.ThemeManager
 import com.N.toolkit.core.ToolboxKit
 import com.N.toolkit.databinding.FragmentDnsBinding
 import com.N.toolkit.features.global.ToolboxMonitorService
+import com.N.toolkit.ui.Md3BottomSheet
 import com.N.toolkit.ui.SpringMotion
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -24,13 +25,13 @@ class DnsFragment : Fragment() {
     private var suppressListener = false
 
     private val dnsPresets = listOf(
-        "Cloudflare" to "1dot1dot1dot1.cloudflare-dns.com",
-        "Quad9" to "dns.quad9.net",
-        "AdGuard" to "dns.adguard-dns.com",
-        "AdGuard 无过滤" to "unfiltered.adguard-dns.com",
-        "Mullvad" to "dns.mullvad.net",
-        "NextDNS" to "dns.nextdns.io",
-        "Google" to "dns.google"
+        "1dot1dot1dot1.cloudflare-dns.com",
+        "dns.quad9.net",
+        "dns.adguard-dns.com",
+        "unfiltered.adguard-dns.com",
+        "dns.mullvad.net",
+        "dns.nextdns.io",
+        "dns.google"
     )
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -40,23 +41,30 @@ class DnsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ctx = requireContext()
+        ThemeManager.applyExpressiveTypography(binding.root)
         suppressListener = true
         binding.swVpnDns.isChecked = ToolboxMonitorService.vpnDnsEnabled.value
         suppressListener = false
 
-        val labels = dnsPresets.map { "${it.first} (${it.second})" }
-        val presetAdapter = ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, labels)
-        binding.actDnsPreset.setAdapter(presetAdapter)
-        binding.actDnsPreset.setOnItemClickListener { _, _, position, _ ->
-            binding.etDnsHost.setText(dnsPresets[position].second)
+        binding.tilDnsHost.setEndIconOnClickListener { v ->
+            SpringMotion.haptic(v)
+            val current = binding.etDnsHost.text?.toString()?.trim()
+            Md3BottomSheet.showOptionPicker(
+                context = ctx,
+                title = "选择 DNS 服务器",
+                options = dnsPresets,
+                selectedValue = current
+            ) { _, selected ->
+                binding.etDnsHost.setText(selected)
+                binding.etDnsHost.setSelection(selected.length)
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             val host = ToolboxKit.readGlobalSetting(ctx, "private_dns_specifier")
             if (_binding != null && host.isNotBlank()) {
                 binding.etDnsHost.setText(host)
-                val idx = dnsPresets.indexOfFirst { it.second.equals(host, ignoreCase = true) }
-                if (idx >= 0) binding.actDnsPreset.setText(labels[idx], false)
+                binding.etDnsHost.setSelection(host.length)
             }
         }
 
@@ -81,7 +89,8 @@ class DnsFragment : Fragment() {
             }
         }
 
-        binding.btnApplyDns.setOnClickListener {
+        binding.btnApplyDns.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             val host = binding.etDnsHost.text?.toString()?.trim().orEmpty()
             if (host.isEmpty()) {
                 toast("请输入 DNS 主机名")
@@ -92,21 +101,22 @@ class DnsFragment : Fragment() {
                 val ok2 = ToolboxKit.putGlobalSetting(ctx, "private_dns_mode", "hostname")
                 if (ok1 && ok2) {
                     ToolboxMonitorService.captureCurrentPrivateDns(ctx)
-                    toast("已设置 DNS：$host")
+                    toast("已应用")
                 } else {
-                    toast("设置失败，详情见日志")
+                    toast("失败，见日志")
                 }
             }
         }
 
-        binding.btnResetDns.setOnClickListener {
+        binding.btnResetDns.setOnClickListener { v ->
+            SpringMotion.haptic(v)
             viewLifecycleOwner.lifecycleScope.launch {
                 val ok = ToolboxKit.putGlobalSetting(ctx, "private_dns_mode", "opportunistic")
                 if (ok) {
                     ToolboxMonitorService.captureCurrentPrivateDns(ctx)
                     toast("已设为自动")
                 } else {
-                    toast("设置失败，详情见日志")
+                    toast("失败，见日志")
                 }
             }
         }

@@ -131,7 +131,10 @@ class PartitionBackupFragment : Fragment() {
         })
 
         updateBatchUi()
-        loadPartitions()
+        binding.swipeRefreshPartitions.setOnRefreshListener {
+            loadPartitions(forceRefresh = true)
+        }
+        loadPartitions(forceRefresh = false)
     }
 
     private fun setBatchMode(enabled: Boolean) {
@@ -160,14 +163,17 @@ class PartitionBackupFragment : Fragment() {
         adapter.updateBatchState(batchMode, selectedNames.toSet())
     }
 
-    private fun loadPartitions() {
-        if (cachedPartitions.isNotEmpty()) {
+    private fun loadPartitions(forceRefresh: Boolean = false) {
+        if (!forceRefresh && cachedPartitions.isNotEmpty()) {
             allPartitions = cachedPartitions
             binding.progressPartitions.visibility = View.GONE
+            binding.swipeRefreshPartitions.isRefreshing = false
             applyFilter()
             return
         }
-        binding.progressPartitions.visibility = View.VISIBLE
+        if (!binding.swipeRefreshPartitions.isRefreshing) {
+            binding.progressPartitions.visibility = View.VISIBLE
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val cmd = """
                 for p in /dev/block/by-name/*; do
@@ -227,6 +233,7 @@ class PartitionBackupFragment : Fragment() {
                 .sortedBy { it.name.lowercase() }
             cachedPartitions = allPartitions
             binding.progressPartitions.visibility = View.GONE
+            binding.swipeRefreshPartitions.isRefreshing = false
             applyFilter()
         }
     }

@@ -64,9 +64,9 @@ class IceBoxSettingsFragment : Fragment() {
 
     private fun saveConfig() {
         val freezeSec = binding.etFreezeDelay.text?.toString()?.trim()?.toLongOrNull()
-            ?.coerceIn(10L, 3600L) ?: IceBoxAutoUnfreezeHook.DEFAULT_FREEZE_DELAY_SEC
+            ?.coerceIn(IceBoxAutoUnfreezeHook.MIN_DELAY_SEC, 3600L) ?: IceBoxAutoUnfreezeHook.DEFAULT_FREEZE_DELAY_SEC
         val retrySec = binding.etRetryDelay.text?.toString()?.trim()?.toLongOrNull()
-            ?.coerceIn(10L, 1800L) ?: IceBoxAutoUnfreezeHook.DEFAULT_FOREGROUND_RETRY_SEC
+            ?.coerceIn(IceBoxAutoUnfreezeHook.MIN_DELAY_SEC, 1800L) ?: IceBoxAutoUnfreezeHook.DEFAULT_FOREGROUND_RETRY_SEC
         val updates = mapOf(
             IceBoxAutoUnfreezeHook.KEY_AUTO_UNFREEZE_ENABLED to binding.swAutoUnfreeze.isChecked.toString(),
             "hook.${IceBoxAutoUnfreezeHook.HOOK_ID}.enabled" to binding.swAutoRefreeze.isChecked.toString(),

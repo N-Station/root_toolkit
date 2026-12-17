@@ -1,12 +1,16 @@
 package com.N.toolkit.xposed.hooks
 
+import android.app.AlarmManager
 import android.app.AndroidAppHelper
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
 import com.N.toolkit.xposed.XposedConfigReader
 import com.N.toolkit.xposed.XposedConfigSnapshot
 import com.N.toolkit.xposed.XposedHookModule
@@ -20,12 +24,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 冰箱自动解冻/回冻 Hook（完全解耦，直接通过 XposedConfigReader 与主进程通信，零外部文件）。
+ * 使用 AlarmManager ELAPSED_REALTIME_WAKEUP 确保熄屏休眠期间计时与回冻照常执行。
  */
 class IceBoxAutoUnfreezeHook : XposedHookModule {
 
     override val id: String = HOOK_ID
     override val displayName: String = "冰箱自动解冻回冻"
-    override val description: String = "拦截被冻结应用的启动调用，临时解冻并在退后台后自动回冻"
+    override val description: String = "拦截被冻结应用的启动调用，临时解冻并在退后台或熄屏后自动回冻"
     override val targetPackages: Set<String> = setOf("android")
     override val defaultEnabled: Boolean = true
     override val dynamicToggle: Boolean = true
@@ -53,7 +58,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
                         val targetPkg = extractTargetPackage(param) ?: return
                         if (targetPkg !in liveCfg.iceboxPackages) return
 
-                        handleTargetLaunch(targetPkg, liveCfg)
+                        handleTargetLaunch(targetPkg, liveCfg, autoUnfreeze, autoRefreeze)
                     }
                 }
             )
@@ -87,22 +92,28 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         }
     }
 
-    private fun handleTargetLaunch(pkg: String, cfg: XposedConfigSnapshot) {
+    private fun handleTargetLaunch(
+        pkg: String,
+        cfg: XposedConfigSnapshot,
+        autoUnfreeze: Boolean,
+        autoRefreeze: Boolean
+    ) {
         val now = System.currentTimeMillis()
         val debounceMs = cfg.getLong(KEY_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS, min = 500L, max = 60_000L)
         val lastTime = recentUnfreezeTime[pkg] ?: 0L
         if (now - lastTime < debounceMs) return
 
-        val freezeDelaySec = cfg.getLong(KEY_FREEZE_DELAY_SEC, DEFAULT_FREEZE_DELAY_SEC, min = 10L, max = 3600L)
+        val freezeDelaySec = cfg.getLong(KEY_FREEZE_DELAY_SEC, DEFAULT_FREEZE_DELAY_SEC, min = MIN_DELAY_SEC, max = 3600L)
 
-        val autoUnfreeze = cfg.getBoolean(KEY_AUTO_UNFREEZE_ENABLED, DEFAULT_AUTO_UNFREEZE_ENABLED)
-        val autoRefreeze = cfg.isHookEnabled(HOOK_ID, defaultEnabled)
         if (isAppFrozen(pkg)) {
             if (!autoUnfreeze) return
             setPackageFrozen(pkg, freeze = false)
             recentUnfreezeTime[pkg] = now
-            if (autoRefreeze) scheduleRefreeze(pkg, freezeDelaySec * 1000L)
-        } else if (pendingTasks.containsKey(pkg) && autoRefreeze) {
+            if (autoRefreeze) {
+                scheduleRefreeze(pkg, freezeDelaySec * 1000L)
+            }
+        } else if (autoRefreeze) {
+            // 无论是由冰箱页先 pm enable 后启动，还是应用处于临时解冻状态，都重新启动/刷新自动回冻计时
             recentUnfreezeTime[pkg] = now
             scheduleRefreeze(pkg, freezeDelaySec * 1000L)
         }
@@ -110,23 +121,67 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
 
     private fun scheduleRefreeze(pkg: String, delayMs: Long) {
         val handler = getWorkerHandler()
-        pendingTasks.remove(pkg)?.let { handler.removeCallbacks(it) }
-        val task = Runnable {
+        cancelPending(pkg, handler)
+
+        val checkAction = {
             pendingTasks.remove(pkg)
+            pendingAlarms.remove(pkg)
             val liveCfg = XposedConfigReader.readSnapshot(forceRefresh = true)
-            if (!liveCfg.isHookEnabled(HOOK_ID, defaultEnabled)) return@Runnable
-            if (pkg !in liveCfg.iceboxPackages) return@Runnable
-
-            val retrySec = liveCfg.getLong(KEY_FOREGROUND_RETRY_SEC, DEFAULT_FOREGROUND_RETRY_SEC, min = 10L, max = 1800L)
-
-            if (isAppInForeground(pkg)) {
-                scheduleRefreeze(pkg, retrySec * 1000L)
-            } else {
-                setPackageFrozen(pkg, freeze = true)
+            if (liveCfg.isHookEnabled(HOOK_ID, defaultEnabled) && pkg in liveCfg.iceboxPackages) {
+                val retrySec = liveCfg.getLong(KEY_FOREGROUND_RETRY_SEC, DEFAULT_FOREGROUND_RETRY_SEC, min = MIN_DELAY_SEC, max = 1800L)
+                if (isAppInForeground(pkg)) {
+                    scheduleRefreeze(pkg, retrySec * 1000L)
+                } else {
+                    setPackageFrozen(pkg, freeze = true)
+                }
             }
         }
+
+        val app = AndroidAppHelper.currentApplication()
+        val am = app?.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (am != null) {
+            try {
+                val listener = AlarmManager.OnAlarmListener { checkAction() }
+                pendingAlarms[pkg] = listener
+                val triggerAt = SystemClock.elapsedRealtime() + delayMs
+                val token = Binder.clearCallingIdentity()
+                try {
+                    am.setAndAllowWhileIdle(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                        triggerAt,
+                        "RootToolkitIceBox:$pkg",
+                        listener,
+                        handler
+                    )
+                } finally {
+                    Binder.restoreCallingIdentity(token)
+                }
+                return
+            } catch (t: Throwable) {
+                pendingAlarms.remove(pkg)
+                XposedBridge.log("$LOG_PREFIX AlarmManager 调度失败，回退 Handler -> ${t.message}")
+            }
+        }
+
+        val task = Runnable { checkAction() }
         pendingTasks[pkg] = task
         handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelPending(pkg: String, handler: Handler) {
+        pendingTasks.remove(pkg)?.let { handler.removeCallbacks(it) }
+        pendingAlarms.remove(pkg)?.let { listener ->
+            try {
+                val am = AndroidAppHelper.currentApplication()?.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                val token = Binder.clearCallingIdentity()
+                try {
+                    am?.cancel(listener)
+                } finally {
+                    Binder.restoreCallingIdentity(token)
+                }
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun isAppFrozen(pkg: String): Boolean = try {
@@ -161,6 +216,9 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
     }
 
     private fun isAppInForeground(pkg: String): Boolean {
+        // 熄屏状态视为非前台，直接允许回冻
+        val pm = AndroidAppHelper.currentApplication()?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return false
         val out = runShell("dumpsys activity activities | grep -E -m1 'topResumedActivity=|mResumedActivity[:=]'")
         return out.contains("$pkg/")
     }
@@ -182,6 +240,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         const val KEY_FOREGROUND_RETRY_SEC = "hook.$HOOK_ID.foreground_retry_sec"
         const val KEY_DEBOUNCE_MS = "hook.$HOOK_ID.debounce_ms"
 
+        const val MIN_DELAY_SEC = 5L
         const val DEFAULT_FREEZE_DELAY_SEC = 120L
         const val DEFAULT_FOREGROUND_RETRY_SEC = 60L
         const val DEFAULT_DEBOUNCE_MS = 3000L
@@ -190,6 +249,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         private const val LOG_PREFIX = "RootToolkit-IceBox:"
 
         private val pendingTasks = ConcurrentHashMap<String, Runnable>()
+        private val pendingAlarms = ConcurrentHashMap<String, AlarmManager.OnAlarmListener>()
         private val recentUnfreezeTime = ConcurrentHashMap<String, Long>()
 
         @Volatile

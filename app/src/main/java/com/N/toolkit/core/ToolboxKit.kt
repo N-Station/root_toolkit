@@ -604,12 +604,12 @@ object ToolboxKit {
             adapter.submitList(filtered)
         }
 
-        fun reload() {
+        fun reload(forceRefresh: Boolean = true) {
             if (swipeRefresh?.isRefreshing != true) {
                 progressBar?.visibility = View.VISIBLE
             }
             scope.launch {
-                allApps = AppManagerHelper.loadApps(context)
+                allApps = AppManagerHelper.loadApps(context, forceRefresh = forceRefresh)
                 progressBar?.visibility = View.GONE
                 swipeRefresh?.isRefreshing = false
                 applyFilter()
@@ -624,9 +624,15 @@ object ToolboxKit {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        swipeRefresh?.setOnRefreshListener { reload() }
-        reload()
-        return AppSelectorHandle(::reload, ::applyFilter)
+        swipeRefresh?.setOnRefreshListener { reload(forceRefresh = true) }
+        val cached = AppManagerHelper.cachedApps
+        if (cached.isNotEmpty()) {
+            allApps = cached
+            applyFilter()
+        } else {
+            reload(forceRefresh = false)
+        }
+        return AppSelectorHandle({ reload(forceRefresh = true) }, ::applyFilter)
     }
 
     /** 全局可复用应用选择弹窗 */

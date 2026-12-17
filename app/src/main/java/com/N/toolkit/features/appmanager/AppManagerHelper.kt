@@ -21,20 +21,27 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 object AppManagerHelper {
+    @Volatile
+    var cachedApps: List<AppInfoItem> = emptyList()
+        private set
 
     /**
-     * 读取 App 列表：
+     * 读取 App 列表（默认优先使用内存缓存，下拉刷新时传 forceRefresh = true）：
      * 优先使用当前最高权限 (ROOT -> SHIZUKU/ADB UID 2000)，无特权时回退 Android PackageManager API
      */
-    suspend fun loadApps(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
+    suspend fun loadApps(context: Context, forceRefresh: Boolean = false): List<AppInfoItem> = withContext(Dispatchers.IO) {
+        if (!forceRefresh && cachedApps.isNotEmpty()) return@withContext cachedApps
         val pm = context.packageManager
         val mode = PrivilegeManager.state.value.mode
 
-        if (mode.level >= PrivilegeMode.SHIZUKU.level) {
+        val result = if (mode.level >= PrivilegeMode.SHIZUKU.level) {
             val shellApps = loadAppsViaShell(pm)
-            if (shellApps.isNotEmpty()) return@withContext shellApps
+            if (shellApps.isNotEmpty()) shellApps else loadAppsViaApi(pm)
+        } else {
+            loadAppsViaApi(pm)
         }
-        loadAppsViaApi(pm)
+        cachedApps = result
+        result
     }
 
     private suspend fun loadAppsViaShell(pm: PackageManager): List<AppInfoItem> {
