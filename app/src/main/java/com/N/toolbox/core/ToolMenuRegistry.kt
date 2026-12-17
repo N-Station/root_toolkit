@@ -51,7 +51,7 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "perf_monitor",
             title = "帧率记录",
-            subtitle = "刷新率浮窗 / 曲线 / CSV 导出",
+            subtitle = "FPS 浮窗 / 帧率曲线 / CSV 导出",
             requiredMode = PrivilegeMode.NONE,
             creator = { PerfMonitorFragment() }
         ),

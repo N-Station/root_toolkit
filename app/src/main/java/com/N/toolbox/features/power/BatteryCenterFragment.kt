@@ -4,14 +4,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
@@ -41,7 +37,6 @@ class BatteryCenterFragment : Fragment() {
 
     private var currentTab = 0
     private var curveWindowMs = 0L
-    private var appWindowMs = 24L * 3600_000L
     private var latestSnap: BatterySnapshot? = null
     private var latestStore: BatterySessionStore.StoreSnapshot? = null
 
@@ -61,7 +56,6 @@ class BatteryCenterFragment : Fragment() {
         setupTabs()
         setupOverviewControls()
         setupCurvesControls()
-        setupAppsControls()
 
         viewLifecycleOwner.lifecycleScope.launch {
             ToolboxKit.refreshBatteryCapacityWithRoot()
@@ -94,13 +88,12 @@ class BatteryCenterFragment : Fragment() {
     }
 
     private fun setupTabs() {
-        binding.batteryTabs.setTabs(listOf("总览", "历史", "曲线", "应用", "简报"), 0) { idx ->
+        binding.batteryTabs.setTabs(listOf("总览", "历史", "曲线", "简报"), 0) { idx ->
             currentTab = idx
             val sections = listOf(
                 binding.sectionOverview,
                 binding.sectionHistory,
                 binding.sectionCurves,
-                binding.sectionApps,
                 binding.sectionBrief
             )
             sections.forEachIndexed { i, v ->
@@ -157,29 +150,6 @@ class BatteryCenterFragment : Fragment() {
         }
     }
 
-    private fun setupAppsControls() {
-        SpringMotion.attachPressBounce(binding.btnOpenSystemBattery, 0.96f)
-        binding.btnOpenSystemBattery.setOnClickListener {
-            runCatching {
-                startActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
-            }.onFailure {
-                runCatching { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }
-                    .onFailure { Toast.makeText(requireContext(), "无法打开系统电池用量页", Toast.LENGTH_SHORT).show() }
-            }
-        }
-
-        binding.appWindowTabs.setTabs(listOf("近 24 小时", "近 7 天"), 0) { idx ->
-            appWindowMs = if (idx == 1) 7L * 24L * 3600_000L else 24L * 3600_000L
-            viewLifecycleOwner.lifecycleScope.launch { renderApps() }
-        }
-
-        binding.btnGrantUsage.setOnClickListener {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-        }
-    }
-
     private suspend fun refreshAllData() {
         val ctx = context ?: return
         val (snap, store) = withContext(Dispatchers.IO) {
@@ -193,8 +163,7 @@ class BatteryCenterFragment : Fragment() {
             0 -> renderOverview(snap, store)
             1 -> renderHistory(store)
             2 -> renderCurves()
-            3 -> renderApps()
-            4 -> renderBrief(snap, store)
+            3 -> renderBrief(snap, store)
         }
     }
 
@@ -283,11 +252,27 @@ class BatteryCenterFragment : Fragment() {
             .takeIf { it.isNotEmpty() }
             ?.average()
             ?.toInt() ?: 0
-        val fullMah = snap.chargeFullMah.toInt().takeIf { it > 500 } ?: estFromSessions
         val designMah = snap.designCapacityMah.toInt()
+        val rawFullMah = snap.chargeFullMah.toInt()
+        val sysfsFullSane = rawFullMah > 500 && (
+            designMah <= 500 || (rawFullMah >= designMah * 0.4f && rawFullMah <= designMah * 1.15f)
+        )
+        val estFromCounter = if (snap.chargeCounterUah > 0L && snap.level >= 10) {
+            ((snap.chargeCounterUah / 1000f) / (snap.level / 100f)).toInt().takeIf { v ->
+                v > 500 && (designMah <= 500 || (v >= designMah * 0.4f && v <= designMah * 1.15f))
+            } ?: 0
+        } else {
+            0
+        }
+        val fullMah = when {
+            sysfsFullSane -> rawFullMah
+            estFromCounter > 500 -> estFromCounter
+            estFromSessions > 500 && (designMah <= 500 || (estFromSessions >= designMah * 0.4f && estFromSessions <= designMah * 1.15f)) -> estFromSessions
+            else -> 0
+        }
         val healthPct = when {
-            snap.healthPercent > 0 -> snap.healthPercent
             fullMah > 500 && designMah > 500 -> ((fullMah * 100f) / designMah).toInt().coerceIn(1, 100)
+            snap.healthPercent > 0 -> snap.healthPercent
             else -> 0
         }
         val healthLabel = when {
@@ -337,7 +322,7 @@ class BatteryCenterFragment : Fragment() {
     }
 
     private fun renderHistory(store: BatterySessionStore.StoreSnapshot) {
-        val daily = store.dailyStats.takeLast(10)
+        val daily = store.dailyStats.takeLast(7)
         binding.dualBarChartView.setDays(
             daily.map { d ->
                 val shortLabel = if (d.dateKey.length >= 10) d.dateKey.substring(5) else d.dateKey
@@ -474,113 +459,6 @@ class BatteryCenterFragment : Fragment() {
         val min = list.minOrNull() ?: 0f
         val max = list.maxOrNull() ?: 0f
         return String.format(Locale.US, "均值 %.1f %s · 最小 %.1f %s · 最大 %.1f %s", avg, unit, min, unit, max, unit)
-    }
-
-    private suspend fun renderApps() {
-        val ctx = context ?: return
-        val totalDisMah = latestStore?.dailyStats.orEmpty()
-            .takeLast(if (appWindowMs > 24L * 3600_000L) 7 else 1)
-            .sumOf { it.consumedMah.toDouble() }
-            .toFloat()
-        val capMah = latestSnap?.chargeFullMah?.takeIf { it > 500f }
-            ?: latestSnap?.designCapacityMah?.takeIf { it > 500f }
-            ?: 5000f
-
-        val (granted, items) = AppPowerHelper.loadAppUsage(ctx, appWindowMs, totalDisMah, capMah)
-        if (_binding == null) return
-
-        binding.btnGrantUsage.visibility = if (granted) View.GONE else View.VISIBLE
-        val container = binding.containerAppUsageList
-        container.removeAllViews()
-
-        if (!granted) {
-            addSimpleHint(container, "需要“使用情况访问权限”以统计前台应用耗电，或直接点击上方打开系统电池用量页")
-            return
-        }
-        if (items.isEmpty()) {
-            addSimpleHint(container, "所选时间窗口内暂无前台应用耗电记录")
-            return
-        }
-
-        val dp = resources.displayMetrics.density
-        val surfaceCard = ThemeManager.resolveColor(
-            requireContext(),
-            com.google.android.material.R.attr.colorSurfaceContainer,
-            0xFF1F242D.toInt()
-        )
-        val onSurface = ThemeManager.resolveColor(
-            requireContext(),
-            com.google.android.material.R.attr.colorOnSurface,
-            Color.WHITE
-        )
-        val onVariant = ThemeManager.resolveColor(
-            requireContext(),
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            Color.GRAY
-        )
-        val maxMah = items.maxOf { it.estimatedMah }.coerceAtLeast(1f)
-
-        items.forEach { item ->
-            val card = MaterialCardView(requireContext()).apply {
-                radius = 22f * dp
-                cardElevation = 0f
-                strokeWidth = 0
-                setCardBackgroundColor(surfaceCard)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (8 * dp).toInt() }
-            }
-            val row = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val p = (14 * dp).toInt()
-                setPadding(p, (12 * dp).toInt(), p, (12 * dp).toInt())
-            }
-            val iv = ImageView(requireContext()).apply {
-                layoutParams = LinearLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt())
-                item.icon?.let { setImageDrawable(it) }
-            }
-            val col = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = (12 * dp).toInt()
-                }
-            }
-            val tvName = TextView(requireContext()).apply {
-                text = item.appName
-                setTextColor(onSurface)
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            }
-            val tvMeta = TextView(requireContext()).apply {
-                text = String.format(
-                    Locale.US,
-                    "%s · %.0f mAh (%.1f%%) · %.1f%%/h",
-                    ToolboxKit.formatDurationShort(item.foregroundMs),
-                    item.estimatedMah,
-                    item.sharePercent,
-                    item.drainPctPerHour
-                )
-                setTextColor(onVariant)
-                textSize = 12f
-            }
-            val bar = ProgressBar(requireContext(), null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = ((item.estimatedMah / maxMah) * 100f).toInt().coerceIn(3, 100)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    (6 * dp).toInt()
-                ).apply { topMargin = (6 * dp).toInt() }
-            }
-            col.addView(tvName)
-            col.addView(tvMeta)
-            col.addView(bar)
-            row.addView(iv)
-            row.addView(col)
-            card.addView(row)
-            container.addView(card)
-        }
     }
 
     private fun renderBrief(snap: BatterySnapshot, store: BatterySessionStore.StoreSnapshot) {

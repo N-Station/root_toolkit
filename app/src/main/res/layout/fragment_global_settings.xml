@@ -126,7 +126,7 @@
                     android:id="@+id/swShowFps"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="刷新率" />
+                    android:text="帧率 (FPS)" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swShowCpu"

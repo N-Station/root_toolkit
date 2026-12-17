@@ -4,9 +4,11 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.N.toolbox.R
 import com.N.toolbox.core.PrivilegeManager
@@ -24,21 +27,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 data class PartitionItem(
     val name: String,
     val byNamePath: String,
     val blockDevice: String,
-    val sizeBytes: Long
-)
+    val sizeBytes: Long,
+    val startSector512: Long = 0L,
+    val sizeSectors512: Long = 0L,
+    val sectorSizeBytes: Int = 4096,
+    val lun: Int = 0
+) {
+    val startSector: Long
+        get() = if (sectorSizeBytes > 0) (startSector512 * 512L) / sectorSizeBytes else startSector512
+    val numPartitionSectors: Long
+        get() = if (sectorSizeBytes > 0) (sizeSectors512 * 512L) / sectorSizeBytes else sizeSectors512
+    val startByte: Long
+        get() = startSector512 * 512L
+}
 
 class PartitionBackupFragment : Fragment() {
     private var _binding: FragmentPartitionBackupBinding? = null
     private val binding get() = _binding!!
 
     private var allPartitions: List<PartitionItem> = emptyList()
+    private var filteredPartitions: List<PartitionItem> = emptyList()
     private var query: String = ""
+    private var batchMode: Boolean = false
+    private val selectedNames = linkedSetOf<String>()
     private lateinit var adapter: PartitionAdapter
     private var pendingWriteTarget: PartitionItem? = null
 
@@ -60,9 +79,43 @@ class PartitionBackupFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        adapter = PartitionAdapter { item -> showPartitionMenu(item) }
+        adapter = PartitionAdapter(
+            onClick = { item ->
+                if (batchMode) {
+                    toggleSelection(item)
+                } else {
+                    showPartitionMenu(item)
+                }
+            },
+            onLongClick = { item ->
+                if (!batchMode) {
+                    setBatchMode(true)
+                }
+                toggleSelection(item)
+            }
+        )
         binding.recyclerPartitions.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerPartitions.adapter = adapter
+
+        binding.btnToggleBatch.setOnClickListener {
+            setBatchMode(!batchMode)
+        }
+        binding.btnSelectAll.setOnClickListener {
+            filteredPartitions.forEach { selectedNames.add(it.name) }
+            updateBatchUi()
+        }
+        binding.btnClearSelection.setOnClickListener {
+            selectedNames.clear()
+            updateBatchUi()
+        }
+        binding.btnExportBatch.setOnClickListener {
+            val targets = allPartitions.filter { selectedNames.contains(it.name) }
+            if (targets.isEmpty()) {
+                toast("请先选择分区")
+                return@setOnClickListener
+            }
+            confirmBatchBackup(targets)
+        }
 
         binding.etSearchPartition.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -73,7 +126,34 @@ class PartitionBackupFragment : Fragment() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        updateBatchUi()
         loadPartitions()
+    }
+
+    private fun setBatchMode(enabled: Boolean) {
+        batchMode = enabled
+        if (!enabled) {
+            selectedNames.clear()
+        }
+        updateBatchUi()
+    }
+
+    private fun toggleSelection(item: PartitionItem) {
+        if (!selectedNames.add(item.name)) {
+            selectedNames.remove(item.name)
+        }
+        updateBatchUi()
+    }
+
+    private fun updateBatchUi() {
+        binding.btnToggleBatch.text = if (batchMode) "退出批量" else "批量备份"
+        val vis = if (batchMode) View.VISIBLE else View.GONE
+        binding.btnSelectAll.visibility = vis
+        binding.btnClearSelection.visibility = vis
+        binding.btnExportBatch.visibility = vis
+        binding.btnExportBatch.text = "导出 UFS (${selectedNames.size})"
+        binding.btnExportBatch.isEnabled = selectedNames.isNotEmpty()
+        adapter.updateBatchState(batchMode, selectedNames.toSet())
     }
 
     private fun loadPartitions() {
@@ -85,8 +165,11 @@ class PartitionBackupFragment : Fragment() {
                   name=${'$'}(basename "${'$'}p")
                   real=${'$'}(readlink -f "${'$'}p" 2>/dev/null)
                   dev=${'$'}(basename "${'$'}real")
-                  sectors=${'$'}(cat "/sys/class/block/${'$'}dev/size" 2>/dev/null || echo 0)
-                  echo "${'$'}name|${'$'}p|${'$'}real|${'$'}sectors"
+                  size512=${'$'}(cat "/sys/class/block/${'$'}dev/size" 2>/dev/null || echo 0)
+                  start512=${'$'}(cat "/sys/class/block/${'$'}dev/start" 2>/dev/null || echo 0)
+                  disk=${'$'}(echo "${'$'}dev" | sed -E 's/p?[0-9]+$//')
+                  secSize=${'$'}(cat "/sys/block/${'$'}disk/queue/logical_block_size" 2>/dev/null || echo 0)
+                  echo "${'$'}name|${'$'}p|${'$'}real|${'$'}size512|${'$'}start512|${'$'}secSize|${'$'}disk"
                 done
             """.trimIndent()
             val res = ToolboxKit.execShell(cmd, log = false)
@@ -97,8 +180,30 @@ class PartitionBackupFragment : Fragment() {
                 .mapNotNull { line ->
                     val cols = line.trim().split("|")
                     if (cols.size < 4) return@mapNotNull null
-                    val sectors = cols[3].toLongOrNull() ?: 0L
-                    PartitionItem(cols[0], cols[1], cols[2], sectors * 512L)
+                    val size512 = cols[3].toLongOrNull() ?: 0L
+                    val start512 = cols.getOrNull(4)?.toLongOrNull() ?: 0L
+                    val disk = cols.getOrNull(6).orEmpty()
+                    val rawSecSize = cols.getOrNull(5)?.toIntOrNull() ?: 0
+                    val sectorSize = when {
+                        rawSecSize == 512 || rawSecSize == 4096 -> rawSecSize
+                        disk.startsWith("sd") -> 4096
+                        else -> 512
+                    }
+                    val lun = if (disk.startsWith("sd") && disk.length == 3 && disk[2] in 'a'..'z') {
+                        disk[2] - 'a'
+                    } else {
+                        0
+                    }
+                    PartitionItem(
+                        name = cols[0],
+                        byNamePath = cols[1],
+                        blockDevice = cols[2],
+                        sizeBytes = size512 * 512L,
+                        startSector512 = start512,
+                        sizeSectors512 = size512,
+                        sectorSizeBytes = sectorSize,
+                        lun = lun
+                    )
                 }
                 .sortedBy { it.name.lowercase() }
             binding.progressPartitions.visibility = View.GONE
@@ -107,14 +212,14 @@ class PartitionBackupFragment : Fragment() {
     }
 
     private fun applyFilter() {
-        val list = if (query.isEmpty()) {
+        filteredPartitions = if (query.isEmpty()) {
             allPartitions
         } else {
             allPartitions.filter {
                 it.name.lowercase().contains(query) || it.blockDevice.lowercase().contains(query)
             }
         }
-        adapter.submit(list)
+        adapter.submit(filteredPartitions)
     }
 
     private fun showPartitionMenu(item: PartitionItem) {
@@ -134,6 +239,148 @@ class PartitionBackupFragment : Fragment() {
             .setNegativeButton("取消", null)
             .show()
     }
+
+    private fun confirmBatchBackup(targets: List<PartitionItem>) {
+        val totalBytes = targets.sumOf { it.sizeBytes }
+        val luns = targets.map { it.lun }.distinct().sorted().joinToString(", ")
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("批量导出 UFS 格式")
+            .setMessage(
+                "已选 ${targets.size} 个分区（约 ${formatSize(totalBytes)}）\n" +
+                    "LUN: $luns\n" +
+                    "导出 .img 与 rawprogram*.xml / partitions_manifest.xml 至 Download/RootToolbox/partitions/"
+            )
+            .setPositiveButton("开始导出") { _, _ ->
+                batchBackupPartitions(targets)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun batchBackupPartitions(targets: List<PartitionItem>) {
+        binding.btnExportBatch.isEnabled = false
+        binding.progressPartitions.visibility = View.VISIBLE
+        viewLifecycleOwner.lifecycleScope.launch {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val relDir = "Download/RootToolbox/partitions/ufs_backup_$stamp"
+            val outDir = "/sdcard/$relDir"
+            val mkdirRes = ToolboxKit.execShell("mkdir -p \"$outDir\"", log = false)
+            if (!mkdirRes.success) {
+                ToolboxKit.logFeatureError("批量分区备份", mkdirRes.output)
+                toast("创建导出目录失败，详情见日志")
+                binding.progressPartitions.visibility = View.GONE
+                updateBatchUi()
+                return@launch
+            }
+
+            val exported = mutableListOf<PartitionItem>()
+            var failCount = 0
+            targets.forEachIndexed { idx, item ->
+                val imgPath = "$outDir/${item.name}.img"
+                val cmd = "dd if=\"${item.byNamePath}\" of=\"$imgPath\" bs=4M 2>&1"
+                val res = ToolboxKit.execShell(cmd, log = false)
+                if (res.success) {
+                    exported.add(item)
+                    PrivilegeManager.appendLog("批量备份 (${idx + 1}/${targets.size}): ${item.name}.img")
+                } else {
+                    failCount++
+                    ToolboxKit.logFeatureError("批量备份(${item.name})", res.output)
+                }
+            }
+
+            if (exported.isNotEmpty()) {
+                val byLun = exported.groupBy { it.lun }.toSortedMap()
+                val tmpDir = File(requireContext().cacheDir, "ufs_xml_$stamp").apply { mkdirs() }
+                try {
+                    val xmlWriteCommands = mutableListOf<String>()
+                    byLun.forEach { (lun, list) ->
+                        val xmlName = "rawprogram$lun.xml"
+                        val xmlContent = buildRawProgramXml(list.sortedBy { it.startSector })
+                        val localXml = File(tmpDir, xmlName)
+                        localXml.writeText(xmlContent, Charsets.UTF_8)
+                        xmlWriteCommands.add("cp \"${localXml.absolutePath}\" \"$outDir/$xmlName\"")
+                    }
+                    val manifestXml = buildManifestXml(exported.sortedWith(compareBy({ it.lun }, { it.startSector })))
+                    val localManifest = File(tmpDir, "partitions_manifest.xml")
+                    localManifest.writeText(manifestXml, Charsets.UTF_8)
+                    xmlWriteCommands.add("cp \"${localManifest.absolutePath}\" \"$outDir/partitions_manifest.xml\"")
+                    xmlWriteCommands.add("sync")
+
+                    val cpRes = ToolboxKit.execShell(xmlWriteCommands.joinToString(" && "), log = false)
+                    if (!cpRes.success) {
+                        ToolboxKit.logFeatureError("生成UFS XML描述", cpRes.output)
+                    }
+                } finally {
+                    tmpDir.deleteRecursively()
+                }
+            }
+
+            binding.progressPartitions.visibility = View.GONE
+            if (exported.isNotEmpty()) {
+                val summary = if (failCount > 0) {
+                    "已导出 ${exported.size} 个（失败 $failCount）：$relDir"
+                } else {
+                    "已导出 ${exported.size} 个分区及 XML：$relDir"
+                }
+                PrivilegeManager.appendLog(summary)
+                toast(summary)
+                setBatchMode(false)
+            } else {
+                toast("导出全部失败，详情见日志")
+                updateBatchUi()
+            }
+        }
+    }
+
+    private fun buildRawProgramXml(partitions: List<PartitionItem>): String {
+        val sb = StringBuilder()
+        sb.appendLine("<?xml version=\"1.0\" ?>")
+        sb.appendLine("<data>")
+        partitions.forEach { p ->
+            val sizeKb = String.format(Locale.US, "%.1f", p.sizeBytes / 1024.0)
+            val startHex = "0x" + p.startByte.toString(16)
+            val label = xmlEscape(p.name)
+            sb.appendLine(
+                "  <program SECTOR_SIZE_IN_BYTES=\"${p.sectorSizeBytes}\" " +
+                    "file_sector_offset=\"0\" " +
+                    "filename=\"$label.img\" " +
+                    "label=\"$label\" " +
+                    "num_partition_sectors=\"${p.numPartitionSectors}\" " +
+                    "physical_partition_number=\"${p.lun}\" " +
+                    "size_in_KB=\"$sizeKb\" " +
+                    "sparse=\"false\" " +
+                    "start_byte_hex=\"$startHex\" " +
+                    "start_sector=\"${p.startSector}\" />"
+            )
+        }
+        sb.appendLine("</data>")
+        return sb.toString()
+    }
+
+    private fun buildManifestXml(partitions: List<PartitionItem>): String {
+        val createdAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date())
+        val sb = StringBuilder()
+        sb.appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+        sb.appendLine("<ufs_backup generator=\"RootToolbox\" created_at=\"$createdAt\" count=\"${partitions.size}\">")
+        partitions.forEach { p ->
+            val name = xmlEscape(p.name)
+            val dev = xmlEscape(p.blockDevice)
+            sb.appendLine(
+                "  <partition label=\"$name\" filename=\"$name.img\" lun=\"${p.lun}\" " +
+                    "sector_size=\"${p.sectorSizeBytes}\" start_sector=\"${p.startSector}\" " +
+                    "num_sectors=\"${p.numPartitionSectors}\" size_bytes=\"${p.sizeBytes}\" " +
+                    "device=\"$dev\" rawprogram=\"rawprogram${p.lun}.xml\" />"
+            )
+        }
+        sb.appendLine("</ufs_backup>")
+        return sb.toString()
+    }
+
+    private fun xmlEscape(value: String): String =
+        value.replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
 
     private fun backupPartition(item: PartitionItem) {
         viewLifecycleOwner.lifecycleScope.launch {
@@ -237,17 +484,31 @@ class PartitionBackupFragment : Fragment() {
     }
 
     private class PartitionAdapter(
-        private val onClick: (PartitionItem) -> Unit
+        private val onClick: (PartitionItem) -> Unit,
+        private val onLongClick: (PartitionItem) -> Unit
     ) : RecyclerView.Adapter<PartitionAdapter.VH>() {
 
         private var items: List<PartitionItem> = emptyList()
+        private var batchMode: Boolean = false
+        private var selected: Set<String> = emptySet()
 
         fun submit(list: List<PartitionItem>) {
             items = list
             notifyDataSetChanged()
         }
 
-        class VH(val card: MaterialCardView, val title: TextView, val sub: TextView) : RecyclerView.ViewHolder(card)
+        fun updateBatchState(batch: Boolean, selectedSet: Set<String>) {
+            batchMode = batch
+            selected = selectedSet
+            notifyDataSetChanged()
+        }
+
+        class VH(
+            val card: MaterialCardView,
+            val check: MaterialCheckBox,
+            val title: TextView,
+            val sub: TextView
+        ) : RecyclerView.ViewHolder(card)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val ctx = parent.context
@@ -260,9 +521,21 @@ class PartitionBackupFragment : Fragment() {
                 cardElevation = 0f
                 setCardBackgroundColor(ctx.getColor(R.color.card_bg))
             }
-            val box = android.widget.LinearLayout(ctx).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                setPadding(36, 28, 36, 28)
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(28, 24, 32, 24)
+            }
+            val check = MaterialCheckBox(ctx).apply {
+                isClickable = false
+                isFocusable = false
+                visibility = View.GONE
+            }
+            val box = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 8
+                }
             }
             val tvTitle = TextView(ctx).apply {
                 textSize = 15f
@@ -275,16 +548,24 @@ class PartitionBackupFragment : Fragment() {
             }
             box.addView(tvTitle)
             box.addView(tvSub)
-            card.addView(box)
-            return VH(card, tvTitle, tvSub)
+            row.addView(check)
+            row.addView(box)
+            card.addView(row)
+            return VH(card, check, tvTitle, tvSub)
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
             val mb = item.sizeBytes / (1024.0 * 1024.0)
             holder.title.text = "${item.name} · ${String.format(Locale.US, "%.1f MB", mb)}"
-            holder.sub.text = item.blockDevice
+            holder.sub.text = "LUN${item.lun} · ${item.blockDevice}"
+            holder.check.visibility = if (batchMode) View.VISIBLE else View.GONE
+            holder.check.isChecked = selected.contains(item.name)
             holder.card.setOnClickListener { onClick(item) }
+            holder.card.setOnLongClickListener {
+                onLongClick(item)
+                true
+            }
         }
 
         override fun getItemCount() = items.size

@@ -553,59 +553,7 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- ==================== TAB 3: 应用 ==================== -->
-        <LinearLayout
-            android:id="@+id/sectionApps"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <!-- Direct Shortcut to Android Native Battery Usage Page -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOpenSystemBattery"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:text="打开系统原生电池用量统计"
-                android:textSize="13.5sp"
-                app:cornerRadius="23dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.N.toolbox.ui.SegmentedPillTabView
-                    android:id="@+id/appWindowTabs"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnGrantUsage"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
-                    android:text="授予统计权限"
-                    android:textSize="12sp"
-                    android:visibility="gone"
-                    app:cornerRadius="20dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/containerAppUsageList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical" />
-        </LinearLayout>
-
-        <!-- ==================== TAB 4: 简报 ==================== -->
+        <!-- ==================== TAB 3: 简报 ==================== -->
         <LinearLayout
             android:id="@+id/sectionBrief"
             android:layout_width="match_parent"

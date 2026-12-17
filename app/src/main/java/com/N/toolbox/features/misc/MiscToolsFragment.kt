@@ -2,9 +2,14 @@ package com.N.toolbox.features.misc
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -243,13 +248,65 @@ class MiscToolsFragment : Fragment() {
         return trimmed.substringAfterLast(" ").trim().lowercase()
     }
 
+    private data class SimSlotSnapshot(
+        val slotIndex: Int,
+        val simCountryIso: String,
+        val networkCountryIso: String,
+        val operatorName: String,
+        val isActive: Boolean
+    )
+
+    /**
+     * 双卡槽状态解析：优先通过 SubscriptionManager + TelephonyManager.createForSubscriptionId
+     * 读取（参考 JHR-deve/Nrfr-Android17 的公开 Telephony API 读取方式，Apache-2.0），
+     * 不包含任何内置运营商识别；失败或无权限时回退 getprop 属性解析。
+     */
+    private suspend fun readSimSlotsViaSystem(context: Context): List<SimSlotSnapshot> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ToolboxKit.grantSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+        }
+        val subMgr = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
+        val telMgr = context.getSystemService(TelephonyManager::class.java) ?: return emptyList()
+        val activeList = runCatching {
+            @Suppress("MissingPermission")
+            subMgr.activeSubscriptionInfoList.orEmpty()
+        }.getOrDefault(emptyList())
+        return activeList.mapNotNull { info ->
+            runCatching {
+                val subId = info.subscriptionId
+                val slotIdx = info.simSlotIndex
+                if (!SubscriptionManager.isValidSubscriptionId(subId) || slotIdx < 0) {
+                    return@runCatching null
+                }
+                val phone = telMgr.createForSubscriptionId(subId)
+                val carrier = info.carrierName?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
+                    ?: phone.networkOperatorName?.trim().orEmpty()
+                val active = phone.simState != TelephonyManager.SIM_STATE_ABSENT &&
+                    phone.simState != TelephonyManager.SIM_STATE_UNKNOWN &&
+                    phone.simState != TelephonyManager.SIM_STATE_CARD_IO_ERROR
+                SimSlotSnapshot(
+                    slotIndex = slotIdx,
+                    simCountryIso = phone.simCountryIso.orEmpty().trim().lowercase(),
+                    networkCountryIso = phone.networkCountryIso.orEmpty().trim().lowercase(),
+                    operatorName = carrier,
+                    isActive = active
+                )
+            }.getOrNull()
+        }.sortedBy { it.slotIndex }
+    }
+
     private fun loadInitialValues() {
         viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = requireContext()
             val wifiMac = cleanProp(ToolboxKit.readSysfs("/sys/class/net/wlan0/address") ?: "")
             binding.etWifiMac.setText(wifiMac)
 
-            val btMac = cleanProp(ToolboxKit.readSecureSetting(requireContext(), "bluetooth_address"))
+            val btMac = cleanProp(ToolboxKit.readSecureSetting(ctx, "bluetooth_address"))
             binding.etBtMac.setText(btMac)
+
+            val sysSlots = readSimSlotsViaSystem(ctx)
 
             val simStateRaw = ToolboxKit.execShell("getprop gsm.sim.state", log = false).output.trim()
             val isoRaw = ToolboxKit.execShell("getprop gsm.sim.operator.iso-country", log = false).output.trim()
@@ -258,46 +315,67 @@ class MiscToolsFragment : Fragment() {
 
             // 保留空占位，避免 NOT_READY,LOADED 被错误压缩后错位到卡槽 1/2
             val states = if (simStateRaw.isEmpty()) emptyList() else simStateRaw.split(",").map { it.trim() }
+            val maxSysSlot = (sysSlots.maxOfOrNull { it.slotIndex } ?: -1) + 1
             simSlotCount = maxOf(
-                2, states.size,
-                isoRaw.split(",").size, netIsoRaw.split(",").size, opNameRaw.split(",").size
+                2,
+                maxSysSlot,
+                states.size,
+                isoRaw.split(",").size,
+                netIsoRaw.split(",").size,
+                opNameRaw.split(",").size
             )
-            activeSimSlots = states.indices
-                .filter { isSimStateActive(states[it]) }
-                .toSet()
-                .ifEmpty {
-                    buildSet {
-                        if (readSlotValue(isoRaw, 0).isNotEmpty() || readSlotValue(opNameRaw, 0).isNotEmpty()) add(0)
-                        if (readSlotValue(isoRaw, 1).isNotEmpty() || readSlotValue(opNameRaw, 1).isNotEmpty()) add(1)
-                    }.ifEmpty { setOf(0) }
-                }
 
-            sim1Active = activeSimSlots.contains(0)
-            sim2Active = activeSimSlots.contains(1)
+            val sysActiveSlots = sysSlots.filter { it.isActive }.map { it.slotIndex }.toSet()
+            activeSimSlots = sysActiveSlots.ifEmpty {
+                states.indices
+                    .filter { isSimStateActive(states[it]) }
+                    .toSet()
+                    .ifEmpty {
+                        buildSet {
+                            if (readSlotValue(isoRaw, 0).isNotEmpty() || readSlotValue(opNameRaw, 0).isNotEmpty()) add(0)
+                            if (readSlotValue(isoRaw, 1).isNotEmpty() || readSlotValue(opNameRaw, 1).isNotEmpty()) add(1)
+                        }.ifEmpty { setOf(0) }
+                    }
+            }
+
             rawSimIso = normalizeSlotValue(isoRaw, simSlotCount, activeSimSlots)
             rawNetIso = normalizeSlotValue(netIsoRaw, simSlotCount, activeSimSlots)
             rawOpName = normalizeSlotValue(opNameRaw, simSlotCount, activeSimSlots)
+
+            // 用 SubscriptionManager 精确卡槽数据覆写/补齐每个已激活卡槽
+            sysSlots.forEach { slot ->
+                if (slot.simCountryIso.isNotEmpty()) {
+                    rawSimIso = mergeSlotValue(rawSimIso, slot.slotIndex, slot.simCountryIso)
+                }
+                if (slot.networkCountryIso.isNotEmpty()) {
+                    rawNetIso = mergeSlotValue(rawNetIso, slot.slotIndex, slot.networkCountryIso)
+                }
+                if (slot.operatorName.isNotEmpty()) {
+                    rawOpName = mergeSlotValue(rawOpName, slot.slotIndex, slot.operatorName)
+                }
+            }
+
+            sim1Active = activeSimSlots.contains(0)
+            sim2Active = activeSimSlots.contains(1)
 
             binding.btnSim1.isEnabled = sim1Active || (!sim1Active && !sim2Active)
             binding.btnSim2.isEnabled = sim2Active
             if (!sim1Active && sim2Active) {
                 selectedSimSlot = 1
                 binding.toggleSimSlot.check(R.id.btnSim2)
-            } else {
+            } else if (sim1Active && !sim2Active) {
                 selectedSimSlot = 0
                 binding.toggleSimSlot.check(R.id.btnSim1)
             }
 
             refreshTelephonyInputsForSlot()
 
-            val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (!prefs.contains(KEY_ORIG_SIM_ISO)) {
-                prefs.edit()
-                    .putString(KEY_ORIG_SIM_ISO, rawSimIso)
-                    .putString(KEY_ORIG_NET_ISO, rawNetIso)
-                    .putString(KEY_ORIG_OP_NAME, rawOpName)
-                    .putString(KEY_ORIG_BT_MAC, btMac)
-                    .apply()
+            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (!prefs.contains(KEY_ORIG_WIFI_MAC) && wifiMac.isNotBlank()) {
+                prefs.edit().putString(KEY_ORIG_WIFI_MAC, wifiMac).apply()
+            }
+            if (!prefs.contains(KEY_ORIG_BT_MAC) && btMac.isNotBlank()) {
+                prefs.edit().putString(KEY_ORIG_BT_MAC, btMac).apply()
             }
         }
     }
@@ -450,14 +528,15 @@ class MiscToolsFragment : Fragment() {
 
     private fun resetBtMac() {
         viewLifecycleOwner.lifecycleScope.launch {
-            val orig = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val ctx = requireContext()
+            val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr \"\"")
+            val orig = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_ORIG_BT_MAC, "") ?: ""
             val ok = if (orig.isNotBlank()) {
-                ToolboxKit.putSecureSetting(requireContext(), "bluetooth_address", orig)
+                ToolboxKit.putSecureSetting(ctx, "bluetooth_address", orig)
             } else {
-                true
+                ToolboxKit.execShell("settings delete secure bluetooth_address", log = false).success
             }
-            val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr \"\"")
             if (ok && propRes.success) {
                 toast("已恢复蓝牙 MAC")
                 loadInitialValues()
@@ -472,6 +551,14 @@ class MiscToolsFragment : Fragment() {
         val simIso = extractCountryCode(binding.etSimCountry.text.toString())
         val netIso = extractCountryCode(binding.etNetCountry.text.toString())
         val opName = binding.etOperatorName.text.toString().trim()
+        val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_ORIG_SIM_ISO)) {
+            prefs.edit()
+                .putString(KEY_ORIG_SIM_ISO, rawSimIso)
+                .putString(KEY_ORIG_NET_ISO, rawNetIso)
+                .putString(KEY_ORIG_OP_NAME, rawOpName)
+                .apply()
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val cmds = buildList {
                 if (simIso.isNotEmpty()) {
@@ -500,23 +587,48 @@ class MiscToolsFragment : Fragment() {
     }
 
     private fun resetTelephonyProps() {
-        val prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val simIso = normalizeSlotValue(
-            prefs.getString(KEY_ORIG_SIM_ISO, "") ?: "", simSlotCount, activeSimSlots
-        )
-        val netIso = normalizeSlotValue(
-            prefs.getString(KEY_ORIG_NET_ISO, "") ?: "", simSlotCount, activeSimSlots
-        )
-        val opName = normalizeSlotValue(
-            prefs.getString(KEY_ORIG_OP_NAME, "") ?: "", simSlotCount, activeSimSlots
-        )
+        val ctx = requireContext()
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         viewLifecycleOwner.lifecycleScope.launch {
+            val sysSlots = readSimSlotsViaSystem(ctx)
+            var simIso = if (prefs.contains(KEY_ORIG_SIM_ISO)) {
+                normalizeSlotValue(prefs.getString(KEY_ORIG_SIM_ISO, "") ?: "", simSlotCount, activeSimSlots)
+            } else {
+                ""
+            }
+            var netIso = if (prefs.contains(KEY_ORIG_NET_ISO)) {
+                normalizeSlotValue(prefs.getString(KEY_ORIG_NET_ISO, "") ?: "", simSlotCount, activeSimSlots)
+            } else {
+                ""
+            }
+            var opName = if (prefs.contains(KEY_ORIG_OP_NAME)) {
+                normalizeSlotValue(prefs.getString(KEY_ORIG_OP_NAME, "") ?: "", simSlotCount, activeSimSlots)
+            } else {
+                ""
+            }
+            // 优先使用系统记录的原始卡槽数据；若备份为空则使用实时系统订阅信息
+            sysSlots.forEach { slot ->
+                if (readSlotValue(simIso, slot.slotIndex).isEmpty() && slot.simCountryIso.isNotEmpty()) {
+                    simIso = mergeSlotValue(simIso, slot.slotIndex, slot.simCountryIso)
+                }
+                if (readSlotValue(netIso, slot.slotIndex).isEmpty() && slot.networkCountryIso.isNotEmpty()) {
+                    netIso = mergeSlotValue(netIso, slot.slotIndex, slot.networkCountryIso)
+                }
+                if (readSlotValue(opName, slot.slotIndex).isEmpty() && slot.operatorName.isNotEmpty()) {
+                    opName = mergeSlotValue(opName, slot.slotIndex, slot.operatorName)
+                }
+            }
             val cmd = "setprop gsm.sim.operator.iso-country \"$simIso\" && " +
                 "setprop gsm.operator.iso-country \"$netIso\" && " +
                 "setprop gsm.operator.alpha \"$opName\" && " +
                 "setprop gsm.sim.operator.alpha \"$opName\""
             val res = ToolboxKit.execShell(cmd)
             if (res.success) {
+                prefs.edit()
+                    .remove(KEY_ORIG_SIM_ISO)
+                    .remove(KEY_ORIG_NET_ISO)
+                    .remove(KEY_ORIG_OP_NAME)
+                    .apply()
                 toast("已恢复默认")
                 loadInitialValues()
             } else {
@@ -544,5 +656,6 @@ class MiscToolsFragment : Fragment() {
         private const val KEY_ORIG_NET_ISO = "orig_net_iso"
         private const val KEY_ORIG_OP_NAME = "orig_op_name"
         private const val KEY_ORIG_BT_MAC = "orig_bt_mac"
+        private const val KEY_ORIG_WIFI_MAC = "orig_wifi_mac"
     }
 }

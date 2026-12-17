@@ -78,9 +78,10 @@ object BatterySessionStore {
     const val KEY_TEMP_ALERT_ENABLED = "temp_alert_enabled"
     const val KEY_TEMP_ALERT_THRESHOLD = "temp_alert_threshold"
 
-    private const val MAX_SAMPLES_24H = 720 // ~2min avg or 30s active, keeps file tiny
+    private const val MAX_RETENTION_MS = 7L * 24L * 3600_000L
+    private const val MAX_SAMPLES = 2000
     private const val MAX_SESSIONS = 60
-    private const val MAX_DAYS = 10
+    private const val MAX_DAYS = 7
 
     private val lock = Any()
     private val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -175,7 +176,7 @@ object BatterySessionStore {
                         estimatedCapacityMah = estCap
                     )
                     sessions.add(0, closed)
-                    while (sessions.size > MAX_SESSIONS) sessions.removeAt(sessions.lastIndex)
+                    trimRetentionLocked(now)
                     incrementDailySessionsLocked(now)
                 }
                 active = ActiveSessionSnapshot(
@@ -230,8 +231,8 @@ object BatterySessionStore {
                     )
                 )
                 lastSampleSavedTs = now
-                val cutoff = now - 24L * 3600_000L
-                while (samples.size > MAX_SAMPLES_24H || (samples.size > 2 && samples.first().ts < cutoff)) {
+                val cutoff = now - MAX_RETENTION_MS
+                while (samples.size > MAX_SAMPLES || (samples.size > 2 && samples.first().ts < cutoff)) {
                     samples.removeAt(0)
                 }
             }
@@ -269,6 +270,7 @@ object BatterySessionStore {
     fun loadSnapshot(context: Context): StoreSnapshot {
         synchronized(lock) {
             loadFromDiskLocked(context)
+            trimRetentionLocked()
             return StoreSnapshot(
                 samples = samples.toList(),
                 sessions = sessions.toList(),
@@ -321,11 +323,23 @@ object BatterySessionStore {
         trimDailyMapLocked()
     }
 
-    private fun trimDailyMapLocked() {
+    private fun trimDailyMapLocked(now: Long = System.currentTimeMillis()) {
+        val cutoffKey = dateFmt.format(Date(now - (MAX_DAYS - 1L) * 24L * 3600_000L))
+        val expired = dailyMap.keys.filter { it < cutoffKey }
+        expired.forEach { dailyMap.remove(it) }
         while (dailyMap.size > MAX_DAYS) {
             val firstKey = dailyMap.keys.firstOrNull() ?: break
             dailyMap.remove(firstKey)
         }
+    }
+
+    private fun trimRetentionLocked(now: Long = System.currentTimeMillis()) {
+        val cutoff = now - MAX_RETENTION_MS
+        samples.removeAll { it.ts < cutoff }
+        while (samples.size > MAX_SAMPLES) samples.removeAt(0)
+        sessions.removeAll { it.endTs < cutoff }
+        while (sessions.size > MAX_SESSIONS) sessions.removeAt(sessions.lastIndex)
+        trimDailyMapLocked(now)
     }
 
     private fun ensureLoadedLocked(context: Context) {
@@ -435,6 +449,7 @@ object BatterySessionStore {
     }
 
     private fun saveLocked(context: Context) {
+        trimRetentionLocked()
         runCatching {
             val root = JSONObject()
             val sArr = JSONArray()

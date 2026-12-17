@@ -492,14 +492,30 @@ object ToolboxKit {
         """.trimIndent()
         val res = execShell(cmd, log = false)
         if (res.success) {
+            val fullCandidates = mutableListOf<Long>()
+            val designCandidates = mutableListOf<Long>()
             res.output.lines().forEach { raw ->
                 val line = raw.trim()
-                if (line.startsWith("FULL:") && cachedChargeFullUah <= 0L) {
+                if (line.startsWith("FULL:")) {
                     val v = normalizeCapacityUah(line.removePrefix("FULL:").trim().toLongOrNull() ?: 0L)
-                    if (v > 500_000L) cachedChargeFullUah = v
-                } else if (line.startsWith("DESIGN:") && cachedDesignCapacityUah <= 0L) {
+                    if (v in 500_000L..15_000_000L) fullCandidates.add(v)
+                } else if (line.startsWith("DESIGN:")) {
                     val v = normalizeCapacityUah(line.removePrefix("DESIGN:").trim().toLongOrNull() ?: 0L)
-                    if (v > 500_000L) cachedDesignCapacityUah = v
+                    if (v in 500_000L..15_000_000L) designCandidates.add(v)
+                }
+            }
+            if (cachedDesignCapacityUah <= 0L && designCandidates.isNotEmpty()) {
+                cachedDesignCapacityUah = designCandidates.maxOrNull() ?: 0L
+            }
+            if (fullCandidates.isNotEmpty()) {
+                val designRef = cachedDesignCapacityUah
+                val bestFull = if (designRef > 500_000L) {
+                    fullCandidates.firstOrNull { it >= (designRef * 0.4).toLong() && it <= (designRef * 1.15).toLong() }
+                } else {
+                    fullCandidates.maxOrNull()
+                }
+                if (bestFull != null && bestFull > 500_000L) {
+                    cachedChargeFullUah = bestFull
                 }
             }
         }
