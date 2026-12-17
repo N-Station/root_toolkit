@@ -134,11 +134,12 @@ class BatteryCenterFragment : Fragment() {
     }
 
     private fun setupCurvesControls() {
-        binding.curveWindowTabs.setTabs(listOf("实时", "1时", "6时", "24时"), 0) { idx ->
+        binding.curveWindowTabs.setTabs(listOf("实时", "1时", "6时", "24时", "7天"), 0) { idx ->
             curveWindowMs = when (idx) {
                 1 -> 3600_000L
                 2 -> 6L * 3600_000L
                 3 -> 24L * 3600_000L
+                4 -> 7L * 24L * 3600_000L
                 else -> 0L
             }
             renderCurves()

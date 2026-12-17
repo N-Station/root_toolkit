@@ -11,13 +11,9 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.hardware.display.DisplayManager
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.PowerManager
-import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -45,28 +41,13 @@ class PerfOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var wm: WindowManager
     private lateinit var pm: PowerManager
-    private lateinit var dm: DisplayManager
     private var tvOverlay: TextView? = null
     private var loopJob: Job? = null
 
     private var fpsOnlyMode: Boolean = false
     private val fpsSamples = mutableListOf<Float>()
     private val csvRows = mutableListOf<String>()
-    @Volatile
-    private var lastDisplayRateHz: Float = 0f
-
-    private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) {}
-        override fun onDisplayRemoved(displayId: Int) {}
-        override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY && pm.isInteractive) {
-                lastDisplayRateHz = readDisplayApiRefreshRate()
-                if (fpsOnlyMode && !PerfStatsHolder.isRecording.value) {
-                    updateOverlayText(Sample(lastDisplayRateHz, 0, 0, 0f, 0f), false)
-                }
-            }
-        }
-    }
+    private var timeStatsEnabled = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -74,6 +55,7 @@ class PerfOverlayService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     loopJob?.cancel()
                     loopJob = null
+                    scope.launch(Dispatchers.IO) { disableTimeStats() }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     startSamplingLoopIfInteractive()
@@ -88,15 +70,12 @@ class PerfOverlayService : Service() {
         super.onCreate()
         PrivilegeManager.init(this)
         pm = getSystemService(PowerManager::class.java)
-        dm = getSystemService(DisplayManager::class.java)
         startForeground(2001, buildNotification())
         PerfStatsHolder.loadConfig(this)
         PerfStatsHolder.setOverlayRunning(true)
         broadcastOverlayState()
         setupOverlay()
 
-        lastDisplayRateHz = readDisplayApiRefreshRate()
-        dm.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -138,7 +117,7 @@ class PerfOverlayService : Service() {
             setTextColor(Color.WHITE)
             textSize = 11f
             setPadding(20, 10, 20, 10)
-            text = "刷新率 --"
+            text = "FPS --"
         }
 
         val params = WindowManager.LayoutParams(
@@ -189,17 +168,43 @@ class PerfOverlayService : Service() {
         wm.addView(view, params)
     }
 
+    private fun hasShellPrivilege(): Boolean {
+        val st = PrivilegeManager.state.value
+        return st.mode.level >= PrivilegeMode.SHIZUKU.level || st.adbDaemonAlive
+    }
+
+    private suspend fun ensureTimeStatsEnabled(): Boolean {
+        if (timeStatsEnabled) return true
+        if (!hasShellPrivilege()) return false
+        val res = PrivilegeManager.exec(
+            "dumpsys SurfaceFlinger --timestats -clear -enable",
+            log = false
+        )
+        timeStatsEnabled = res.success
+        return res.success
+    }
+
+    private suspend fun disableTimeStats() {
+        if (!timeStatsEnabled) return
+        timeStatsEnabled = false
+        if (!hasShellPrivilege()) return
+        PrivilegeManager.exec("dumpsys SurfaceFlinger --timestats -disable", log = false)
+    }
+
     private fun startSamplingLoopIfInteractive() {
         loopJob?.cancel()
         if (!pm.isInteractive) return
         loopJob = scope.launch {
+            withContext(Dispatchers.IO) { ensureTimeStatsEnabled() }
             while (isActive && pm.isInteractive) {
                 val cfg = PerfStatsHolder.overlayConfig.value
                 val rec = PerfStatsHolder.isRecording.value
                 val onlyFps = fpsOnlyMode
 
+                delay(if (onlyFps && !rec) 800L else 1000L)
+
                 val metrics = withContext(Dispatchers.IO) {
-                    val hz = if (onlyFps || cfg.showFps || rec) readDeveloperRefreshRate() else 0f
+                    val fps = if (onlyFps || cfg.showFps || rec) readActualRenderedFps() else 0f
                     val cpuVal = if (!onlyFps && cfg.showCpu) readCpu0Mhz() else 0
                     val gpuVal = if (!onlyFps && cfg.showGpu) ToolboxKit.readGpuFreqMhz() else 0
                     val (tempC, powerW) = if (!onlyFps && cfg.showPower) {
@@ -207,7 +212,7 @@ class PerfOverlayService : Service() {
                     } else {
                         0f to 0f
                     }
-                    Sample(hz, cpuVal, gpuVal, tempC, powerW)
+                    Sample(fps, cpuVal, gpuVal, tempC, powerW)
                 }
 
                 updateOverlayText(metrics, rec)
@@ -217,8 +222,6 @@ class PerfOverlayService : Service() {
                     val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
                     csvRows.add("$ts,${"%.1f".format(metrics.fps)},${metrics.cpuMhz},${metrics.gpuMhz},${metrics.tempC},${metrics.powerW}")
                 }
-
-                delay(if (onlyFps && !rec) 600L else 1000L)
             }
         }
     }
@@ -226,15 +229,15 @@ class PerfOverlayService : Service() {
     private fun updateOverlayText(metrics: Sample, rec: Boolean) {
         val cfg = PerfStatsHolder.overlayConfig.value
         val onlyFps = fpsOnlyMode
-        val hzText = if (metrics.fps > 0f) "${"%.0f".format(metrics.fps)}Hz" else "--"
+        val fpsText = if (metrics.fps > 0f) String.format(Locale.US, "%.1f", metrics.fps) else "--"
         val lines = if (onlyFps) {
             val prefix = if (rec) "● " else ""
-            listOf("${prefix}刷新率 $hzText")
+            listOf("${prefix}FPS $fpsText")
         } else {
             buildList {
                 if (cfg.showFps || (!cfg.showCpu && !cfg.showGpu && !cfg.showPower)) {
                     val prefix = if (rec) "● " else ""
-                    add("${prefix}刷新率 $hzText")
+                    add("${prefix}FPS $fpsText")
                 }
                 if (cfg.showCpu) add("CPU ${metrics.cpuMhz}MHz")
                 if (cfg.showGpu) add("GPU ${metrics.gpuMhz}MHz")
@@ -249,71 +252,78 @@ class PerfOverlayService : Service() {
     }
 
     /**
-     * 对齐 Android 开发者选项「显示刷新频率」(RefreshRateOverlay)：
-     * 优先读取 DisplayManagerService / SurfaceFlinger 的当前实际刷新率（含 VRR 动态降频值），
-     * 失败时回退至 Display API。
+     * 统一单一数据源：仅使用 SurfaceFlinger TimeStats 的 per-layer averageFPS，
+     * 反映应用/游戏实际提交并呈现在屏幕上的帧率（不做屏幕刷新率或任何其他来源回退）。
      */
-    private suspend fun readDeveloperRefreshRate(): Float {
-        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level ||
-            PrivilegeManager.state.value.adbDaemonAlive
-        ) {
-            // 1. Android 13-17 DisplayManagerService 权威当前刷新率 (renderFrameRate)
-            val dmRes = PrivilegeManager.exec(
-                "dumpsys display | grep -m1 'renderFrameRate='",
-                log = false
-            )
-            if (dmRes.success) {
-                Regex("renderFrameRate=([0-9]+(?:\\.[0-9]+)?)")
-                    .find(dmRes.output)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.toFloatOrNull()
-                    ?.let { hz -> if (hz in 1f..1000f) return hz }
-            }
+    private suspend fun readActualRenderedFps(): Float {
+        if (!hasShellPrivilege()) return 0f
+        if (!ensureTimeStatsEnabled()) return 0f
+        val res = PrivilegeManager.exec(
+            "dumpsys SurfaceFlinger --timestats -dump -clear -maxlayers 32",
+            log = false
+        )
+        if (!res.success || res.output.isBlank()) return 0f
+        val fgPkg = ToolboxKit.getForegroundApp()
+        return parseTimeStatsAverageFps(res.output, fgPkg)
+    }
 
-            // 2. SurfaceFlinger 当前物理/调度刷新率（兼容多厂商 AOSP 格式）
-            val sfRes = PrivilegeManager.exec(
-                "dumpsys SurfaceFlinger | grep -E -m3 'Physical Refresh Rate|current refresh rate|last known refresh rate|renderRate|refresh-rate'",
-                log = false
-            )
-            if (sfRes.success && sfRes.output.isNotBlank()) {
-                val patterns = listOf(
-                    Regex("Physical Refresh Rate\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)"),
-                    Regex("(?:current|last known) refresh rate[:=]?\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE),
-                    Regex("renderRate\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)"),
-                    Regex("refresh-rate\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)")
-                )
-                for (p in patterns) {
-                    val v = p.find(sfRes.output)?.groupValues?.getOrNull(1)?.toFloatOrNull()
-                    if (v != null && v in 1f..1000f) return v
+    private data class TimeStatsLayer(
+        val name: String,
+        val totalFrames: Long,
+        val averageFps: Float
+    )
+
+    private fun parseTimeStatsAverageFps(dump: String, fgPkg: String?): Float {
+        val layers = mutableListOf<TimeStatsLayer>()
+        var curName = ""
+        var curFrames = 0L
+        var curFps = 0f
+
+        fun flushLayer() {
+            if (curName.isNotEmpty() && curFrames > 0L && curFps > 0f && curFps <= 1000f) {
+                layers.add(TimeStatsLayer(curName, curFrames, curFps))
+            }
+            curName = ""
+            curFrames = 0L
+            curFps = 0f
+        }
+
+        for (rawLine in dump.lineSequence()) {
+            val line = rawLine.trim()
+            when {
+                line.startsWith("layerName =") -> {
+                    flushLayer()
+                    curName = line.substringAfter("layerName =").trim()
+                }
+                line.startsWith("totalFrames =") -> {
+                    curFrames = line.substringAfter("totalFrames =").trim().toLongOrNull() ?: 0L
+                }
+                line.startsWith("averageFPS =") -> {
+                    curFps = line.substringAfter("averageFPS =").trim().toFloatOrNull() ?: 0f
                 }
             }
         }
-        return readDisplayApiRefreshRate()
-    }
+        flushLayer()
 
-    @Suppress("DEPRECATION")
-    private fun readDisplayApiRefreshRate(): Float {
-        val display = try {
-            dm.getDisplay(Display.DEFAULT_DISPLAY)
-        } catch (_: Exception) {
-            null
+        if (layers.isEmpty()) return 0f
+
+        val nonSelf = layers.filterNot { it.name.contains(packageName) }
+        val pool = if (nonSelf.isNotEmpty()) nonSelf else layers
+
+        if (!fgPkg.isNullOrBlank()) {
+            val fgLayers = pool.filter { it.name.contains(fgPkg) }
+            if (fgLayers.isNotEmpty()) {
+                val surfaceViewLayers = fgLayers.filter { it.name.contains("SurfaceView", ignoreCase = true) }
+                val best = (if (surfaceViewLayers.isNotEmpty()) surfaceViewLayers else fgLayers)
+                    .maxByOrNull { it.totalFrames }
+                return best?.averageFps ?: 0f
+            }
+            return 0f
         }
-        val currentRate = try {
-            display?.refreshRate ?: 0f
-        } catch (_: Exception) {
-            0f
-        }
-        val modeRate = try {
-            display?.mode?.refreshRate ?: 0f
-        } catch (_: Exception) {
-            0f
-        }
-        return when {
-            currentRate in 1f..1000f -> currentRate
-            modeRate in 1f..1000f -> modeRate
-            else -> 0f
-        }
+
+        val bestSurfaceView = pool.filter { it.name.contains("SurfaceView", ignoreCase = true) }
+            .maxByOrNull { it.totalFrames }
+        return (bestSurfaceView ?: pool.maxByOrNull { it.totalFrames })?.averageFps ?: 0f
     }
 
     private fun toggleRecording() {
@@ -321,7 +331,7 @@ class PerfOverlayService : Service() {
         if (!currentlyRecording) {
             fpsSamples.clear()
             csvRows.clear()
-            csvRows.add("time,refresh_rate_hz,cpu0_mhz,gpu_mhz,temp_c,power_w")
+            csvRows.add("time,fps,cpu0_mhz,gpu_mhz,temp_c,power_w")
             PerfStatsHolder.setRecording(true)
             broadcastOverlayState()
         } else {
@@ -344,7 +354,7 @@ class PerfOverlayService : Service() {
             val low1Idx = (sorted.size * 0.01).toInt().coerceIn(0, sorted.lastIndex)
             val low1 = sorted[low1Idx]
 
-            val fileName = "refresh_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
+            val fileName = "fps_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
             runCatching {
                 AppManagerHelper.saveToDownloads(
                     this@PerfOverlayService,
@@ -355,7 +365,7 @@ class PerfOverlayService : Service() {
                     out.write(rows.joinToString("\n").toByteArray())
                 }
             }.onFailure { e ->
-                ToolboxKit.logFeatureError("刷新率记录", e.message)
+                ToolboxKit.logFeatureError("帧率记录", e.message)
             }
 
             val summary = FpsRecordSummary(fileName, samples.size, avg, min, max, low1)
@@ -371,7 +381,7 @@ class PerfOverlayService : Service() {
                     .putExtra("low1PercentFps", low1)
                     .putExtra("samples", samples.toFloatArray())
             )
-            PrivilegeManager.appendLog("刷新率记录已保存: $fileName (Avg ${"%.1f".format(avg)} Hz)")
+            PrivilegeManager.appendLog("帧率记录已保存: $fileName (Avg ${"%.1f".format(avg)} FPS)")
         }
     }
 
@@ -402,18 +412,15 @@ class PerfOverlayService : Service() {
             )
         }
         return Notification.Builder(this, channelId)
-            .setContentTitle("● 性能浮窗运行中")
+            .setContentTitle("性能浮窗运行中")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
     }
 
     override fun onDestroy() {
         loopJob?.cancel()
+        scope.launch(Dispatchers.IO) { disableTimeStats() }
         scope.cancel()
-        try {
-            dm.unregisterDisplayListener(displayListener)
-        } catch (_: Exception) {
-        }
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {

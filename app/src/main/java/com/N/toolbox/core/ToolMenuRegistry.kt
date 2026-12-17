@@ -51,14 +51,14 @@ object ToolMenuRegistry {
         ToolMenuItem(
             id = "perf_monitor",
             title = "帧率记录",
-            subtitle = "刷新率浮窗 / 曲线 / CSV 导出",
+            subtitle = "帧率浮窗 / 曲线 / CSV 导出",
             requiredMode = PrivilegeMode.NONE,
             creator = { PerfMonitorFragment() }
         ),
         ToolMenuItem(
             id = "battery_power",
             title = "电池与功耗",
-            subtitle = "健康 / 充放电历史 / 曲线 / 应用耗电 / 简报",
+            subtitle = "健康 / 充放电历史 / 曲线 / 简报",
             requiredMode = PrivilegeMode.NONE,
             creator = { BatteryCenterFragment() }
         ),

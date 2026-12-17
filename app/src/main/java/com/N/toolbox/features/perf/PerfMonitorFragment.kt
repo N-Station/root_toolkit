@@ -65,13 +65,13 @@ class PerfMonitorFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.isRecording.collect { rec ->
-                binding.btnToggleRecord.text = if (rec) "停止并导出 CSV" else "开始记录"
+                binding.btnToggleRecord.text = if (rec) "停止并导出 CSV" else "开始录帧"
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.fpsHistory.collect { samples ->
-                binding.chartFps.setData(samples, Color.parseColor("#0B57D0"), " Hz")
+                binding.chartFps.setData(samples, Color.parseColor("#0B57D0"), " FPS")
             }
         }
 
@@ -79,8 +79,8 @@ class PerfMonitorFragment : Fragment() {
             PerfStatsHolder.lastSummary.collect { summary ->
                 if (summary != null) {
                     binding.tvRecordSummary.text =
-                        "样本：${summary.sampleCount} · 平均：${"%.1f".format(summary.avgFps)} Hz\n" +
-                        "最低：${"%.1f".format(summary.minFps)} · 最高：${"%.1f".format(summary.maxFps)} Hz\n" +
+                        "样本：${summary.sampleCount} · 平均：${"%.1f".format(summary.avgFps)} FPS\n" +
+                        "最低：${"%.1f".format(summary.minFps)} · 最高：${"%.1f".format(summary.maxFps)} FPS\n" +
                         "CSV：Download/RootToolbox/fps_logs/${summary.fileName}"
                 }
             }

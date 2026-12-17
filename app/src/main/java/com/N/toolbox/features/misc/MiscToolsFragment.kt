@@ -303,7 +303,7 @@ class MiscToolsFragment : Fragment() {
             val wifiMac = cleanProp(ToolboxKit.readSysfs("/sys/class/net/wlan0/address") ?: "")
             binding.etWifiMac.setText(wifiMac)
 
-            val btMac = cleanProp(ToolboxKit.readSecureSetting(ctx, "bluetooth_address"))
+            val btMac = readCurrentBtMac(ctx)
             binding.etBtMac.setText(btMac)
 
             val sysSlots = readSimSlotsViaSystem(ctx)
@@ -624,6 +624,45 @@ class MiscToolsFragment : Fragment() {
             }
         }
     }
+
+    private suspend fun readCurrentBtMac(ctx: Context): String {
+        val macRegex = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+        fun pickValid(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val match = macRegex.find(raw)?.value ?: return null
+            return if (isRealMac(match)) match.uppercase() else null
+        }
+
+        pickValid(ToolboxKit.readSecureSetting(ctx, "bluetooth_address"))?.let { return it }
+
+        val dumpRes = ToolboxKit.execShell(
+            "dumpsys bluetooth_manager 2>/dev/null | grep -iE 'address:|mAddress:' | head -n 5",
+            log = false
+        )
+        if (dumpRes.success) {
+            for (line in dumpRes.output.lineSequence()) {
+                pickValid(line)?.let { return it }
+            }
+        }
+
+        val propCmds = listOf(
+            "getprop persist.vendor.service.bdroid.bdaddr",
+            "getprop ro.boot.btmacaddr",
+            "settings get secure bluetooth_address"
+        )
+        for (cmd in propCmds) {
+            val res = ToolboxKit.execShell(cmd, log = false)
+            if (res.success) {
+                pickValid(res.output)?.let { return it }
+            }
+        }
+
+        pickValid(ToolboxKit.readSysfs("/sys/class/bluetooth/hci0/address"))?.let { return it }
+        return ""
+    }
+
+    private fun isRealMac(mac: String): Boolean =
+        isValidMac(mac) && mac != "02:00:00:00:00:00" && mac != "00:00:00:00:00:00"
 
     private fun isValidMac(mac: String): Boolean =
         Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$").matches(mac)

@@ -36,8 +36,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class ToolboxMonitorService : Service() {
@@ -45,11 +43,11 @@ class ToolboxMonitorService : Service() {
     private lateinit var nm: NotificationManager
     private lateinit var cm: ConnectivityManager
     private lateinit var pm: PowerManager
-    private var batteryLoopJob: Job? = null
     private var appMonitorJob: Job? = null
     private var lastVpnActive: Boolean? = null
     private var lastNotifyTitle: String? = null
     private var lastTempAlertTs: Long = 0L
+    private var cachedMainPendingIntent: PendingIntent? = null
 
     private var activeRulePkg: String? = null
     private var didDisableAutoBrightness = false
@@ -74,8 +72,6 @@ class ToolboxMonitorService : Service() {
             val action = intent?.action ?: return
             when (action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    batteryLoopJob?.cancel()
-                    batteryLoopJob = null
                     appMonitorJob?.cancel()
                     appMonitorJob = null
                     scope.launch {
@@ -204,8 +200,6 @@ class ToolboxMonitorService : Service() {
 
     private fun startBatteryLoopIfInteractive() {
         // 事件驱动：通过 ACTION_BATTERY_CHANGED / 插拔电源 / 亮灭屏广播被动采样，零定时轮询唤醒
-        batteryLoopJob?.cancel()
-        batteryLoopJob = null
         scope.launch {
             sampleBatteryOnce(screenOn = pm.isInteractive)
         }
@@ -217,16 +211,18 @@ class ToolboxMonitorService : Service() {
         _latestTempC.value = snap.tempC
         _latestPowerW.value = snap.powerW
         BatterySessionStore.recordSample(this@ToolboxMonitorService, snap, screenOn, now)
-        PerfStatsHolder.appendBatterySample(snap.tempC, snap.powerW, now)
-        sendBroadcast(
-            Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
-                .setPackage(packageName)
-                .putExtra("tempC", snap.tempC)
-                .putExtra("watts", snap.powerW)
-                .putExtra("ts", now)
-        )
-        if (_silentNotifyEnabled.value && screenOn) {
-            updateNotificationIfChanged(snap.tempC, snap.powerW)
+        if (screenOn) {
+            PerfStatsHolder.appendBatterySample(snap.tempC, snap.powerW, now)
+            sendBroadcast(
+                Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
+                    .setPackage(packageName)
+                    .putExtra("tempC", snap.tempC)
+                    .putExtra("watts", snap.powerW)
+                    .putExtra("ts", now)
+            )
+            if (_silentNotifyEnabled.value) {
+                updateNotificationIfChanged(snap.tempC, snap.powerW)
+            }
         }
         maybeAlertHighTemp(snap.tempC, now)
     }
@@ -424,29 +420,31 @@ class ToolboxMonitorService : Service() {
     }
 
     private fun formatNotifyTitle(tempC: Float, watts: Float): String {
-        val hhmm = SimpleDateFormat("HH:mm", Locale.US).format(Date())
         return if (_silentNotifyEnabled.value) {
-            String.format(Locale.US, "● %.1f ℃ · %.2f W · %s", tempC, watts, hhmm)
+            String.format(Locale.US, "%.1f ℃ · %.2f W", tempC, watts)
         } else {
-            "● 后台运行中 · $hhmm"
+            "RootToolbox 后台服务"
         }
     }
 
-    private fun buildNotification(tempC: Float, watts: Float): Notification {
+    private fun mainPendingIntent(): PendingIntent {
+        cachedMainPendingIntent?.let { return it }
         val intent = Intent(this, MainActivity::class.java)
-        val pi = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             this,
             0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val title = formatNotifyTitle(tempC, watts)
+        ).also { cachedMainPendingIntent = it }
+    }
+
+    private fun buildNotification(tempC: Float, watts: Float): Notification {
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
+            .setContentTitle(formatNotifyTitle(tempC, watts))
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(pi)
+            .setContentIntent(mainPendingIntent())
             .build()
     }
 
@@ -460,7 +458,6 @@ class ToolboxMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        batteryLoopJob?.cancel()
         appMonitorJob?.cancel()
         try {
             cm.unregisterNetworkCallback(networkCallback)
@@ -470,6 +467,8 @@ class ToolboxMonitorService : Service() {
             unregisterReceiver(powerEventReceiver)
         } catch (_: Exception) {
         }
+        cachedAppRules = emptyList()
+        cachedMainPendingIntent = null
         scope.cancel()
         _running.value = false
         broadcastMonitorState()
