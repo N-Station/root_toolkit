@@ -525,7 +525,8 @@ class MiscToolsFragment : Fragment() {
             val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr \"\"")
             val delRes = ToolboxKit.execShell("settings delete secure bluetooth_address", log = false)
             if (propRes.success || delRes.success) {
-                toast("已清除蓝牙 MAC 覆盖")
+                ToolboxKit.execShell("svc bluetooth disable && sleep 1 && svc bluetooth enable && sleep 1", log = false)
+                toast("已恢复默认并重启蓝牙")
                 loadInitialValues()
             } else {
                 ToolboxKit.logFeatureError("恢复蓝牙 MAC", propRes.output)

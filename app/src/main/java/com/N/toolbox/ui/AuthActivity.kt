@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.N.toolbox.core.AdbShellDaemon
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.databinding.ActivityAuthBinding
@@ -17,7 +18,7 @@ import kotlinx.coroutines.launch
 class AuthActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAuthBinding
 
-    private val adbScript = "adb shell \"pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS; appops set com.N.toolbox SYSTEM_ALERT_WINDOW allow; appops set com.N.toolbox GET_USAGE_STATS allow; nohup app_process -Djava.class.path=$(pm path com.N.toolbox | head -n1 | cut -d: -f2) /system/bin com.N.toolbox.core.AdbShellDaemon >/dev/null 2>&1 &\""
+    private var adbScript = "adb shell sh /sdcard/Android/data/com.N.toolbox/files/start.sh"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyToActivity(this)
@@ -34,6 +35,7 @@ class AuthActivity : AppCompatActivity() {
         }
 
         binding.toolbar.setNavigationOnClickListener { finish() }
+        adbScript = AdbShellDaemon.writeStartScript(this)
         binding.tvAdbCommand.text = adbScript
 
         binding.btnAuthRoot.setOnClickListener {

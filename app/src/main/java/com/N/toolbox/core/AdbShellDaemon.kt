@@ -1,10 +1,12 @@
 package com.N.toolbox.core
 
+import android.content.Context
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.util.Base64
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
@@ -12,17 +14,47 @@ import java.util.concurrent.Executors
 /**
  * 通过 ADB Shell (UID 2000) 启动的常驻守护进程，用于在不依赖 Shizuku / Root 时
  * 提供完整的 Shell 能力（应用管理、SurfaceFlinger、系统服务等）。
+ * 启动方式参考 Shizuku：生成 start.sh 后只需执行单条 adb shell sh <path>/start.sh。
  */
 object AdbShellDaemon {
     const val SOCKET_NAME = "roottoolbox_adb_shell"
-    private val pool = Executors.newCachedThreadPool()
+    private const val SCRIPT_NAME = "start.sh"
+    private val pool = Executors.newFixedThreadPool(2)
+
+    fun writeStartScript(context: Context): String {
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        if (!dir.exists()) dir.mkdirs()
+        val scriptFile = File(dir, SCRIPT_NAME)
+        val pkg = context.packageName
+        val script = buildString {
+            appendLine("#!/system/bin/sh")
+            appendLine("PKG=\"$pkg\"")
+            appendLine("pm grant \"\$PKG\" android.permission.WRITE_SECURE_SETTINGS 2>/dev/null")
+            appendLine("appops set \"\$PKG\" SYSTEM_ALERT_WINDOW allow 2>/dev/null")
+            appendLine("appops set \"\$PKG\" GET_USAGE_STATS allow 2>/dev/null")
+            appendLine("APK=\"$(pm path \"\$PKG\" | head -n1 | cut -d: -f2)\"")
+            appendLine("if [ -n \"\$APK\" ]; then")
+            appendLine("  pkill -f \"com.N.toolbox.core.AdbShellDaemon\" 2>/dev/null")
+            appendLine("  setsid app_process -Djava.class.path=\"\$APK\" /system/bin com.N.toolbox.core.AdbShellDaemon >/dev/null 2>&1 < /dev/null &")
+            appendLine("  echo \"RootToolbox ADB daemon started.\"")
+            appendLine("else")
+            appendLine("  echo \"APK path not found.\"")
+            appendLine("  exit 1")
+            appendLine("fi")
+        }
+        runCatching {
+            scriptFile.writeText(script, Charsets.UTF_8)
+            scriptFile.setReadable(true, false)
+            scriptFile.setExecutable(true, false)
+        }
+        return "adb shell sh ${scriptFile.absolutePath}"
+    }
 
     @JvmStatic
     fun main(args: Array<String>) {
         val server = try {
             LocalServerSocket(SOCKET_NAME)
         } catch (_: Throwable) {
-            // 已有实例监听时直接退出，避免重复进程
             return
         }
         while (true) {

@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.N.toolbox.BuildConfig
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentHomeBinding
@@ -47,6 +48,7 @@ class HomeFragment : Fragment() {
     private fun updateDeviceInfo(selinux: String) {
         if (_binding == null) return
         binding.tvDeviceInfo.text = buildString {
+            appendLine("版本: v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT_SHORT})")
             appendLine("型号: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("系统: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("SELinux: $selinux")

@@ -79,7 +79,7 @@ object BatterySessionStore {
     const val KEY_TEMP_ALERT_THRESHOLD = "temp_alert_threshold"
 
     private const val MAX_RETENTION_MS = 7L * 24L * 3600_000L
-    private const val MAX_SAMPLES = 2000
+    private const val MAX_SAMPLES = 1200
     private const val MAX_SESSIONS = 60
     private const val MAX_DAYS = 7
 
@@ -98,6 +98,15 @@ object BatterySessionStore {
     private var lastSampleSavedTs: Long = 0L
     private var lastDiskFlushTs: Long = 0L
     private var lastLevel: Int = -1
+
+    fun trimMemory() {
+        synchronized(lock) {
+            if (samples.size > 400) {
+                val drop = samples.size - 400
+                samples.subList(0, drop).clear()
+            }
+        }
+    }
 
     fun isTempAlertEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -217,7 +226,7 @@ object BatterySessionStore {
 
             // Append to 7d sample ring buffer at most every 30s or on level/charging change
             val levelChanged = lastLevel >= 0 && lastLevel != snap.level
-            if (samples.isEmpty() || now - lastSampleSavedTs >= 30_000L || levelChanged) {
+            if (samples.isEmpty() || now - lastSampleSavedTs >= 60_000L || levelChanged) {
                 samples.add(
                     BatterySample(
                         ts = now,

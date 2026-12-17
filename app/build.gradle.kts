@@ -16,6 +16,15 @@ android {
         versionCode = 4
         versionName = "1.3.0"
 
+        val gitShortSha = (System.getenv("GIT_COMMIT_SHORT") ?: runCatching {
+            val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+                .directory(rootDir)
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.bufferedReader().readText().trim()
+        }.getOrDefault("")).trim().take(7).ifBlank { "dev" }
+        buildConfigField("String", "GIT_COMMIT_SHORT", "\"$gitShortSha\"")
+
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -59,6 +68,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
         aidl = true
     }
 }

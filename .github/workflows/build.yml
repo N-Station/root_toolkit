@@ -42,11 +42,15 @@ jobs:
             echo "KEYSTORE_FILE=$GITHUB_WORKSPACE/release.keystore" >> "$GITHUB_ENV"
           fi
 
+      - name: Resolve Short Commit ID
+        run: echo "GIT_COMMIT_SHORT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+
       - name: Build Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GIT_COMMIT_SHORT: ${{ env.GIT_COMMIT_SHORT }}
         run: gradle assembleRelease --no-daemon
 
       - name: Upload Release APK to Actions

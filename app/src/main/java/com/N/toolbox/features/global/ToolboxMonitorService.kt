@@ -43,6 +43,7 @@ class ToolboxMonitorService : Service() {
     private lateinit var nm: NotificationManager
     private lateinit var cm: ConnectivityManager
     private lateinit var pm: PowerManager
+    private var batteryLoopJob: Job? = null
     private var appMonitorJob: Job? = null
     private var lastVpnActive: Boolean? = null
     private var lastNotifyTitle: String? = null
@@ -72,6 +73,8 @@ class ToolboxMonitorService : Service() {
             val action = intent?.action ?: return
             when (action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    batteryLoopJob?.cancel()
+                    batteryLoopJob = null
                     appMonitorJob?.cancel()
                     appMonitorJob = null
                     scope.launch {
@@ -199,9 +202,16 @@ class ToolboxMonitorService : Service() {
     }
 
     private fun startBatteryLoopIfInteractive() {
-        // 事件驱动：通过 ACTION_BATTERY_CHANGED / 插拔电源 / 亮灭屏广播被动采样，零定时轮询唤醒
-        scope.launch {
-            sampleBatteryOnce(screenOn = pm.isInteractive)
+        batteryLoopJob?.cancel()
+        if (!pm.isInteractive) {
+            batteryLoopJob = null
+            return
+        }
+        batteryLoopJob = scope.launch {
+            while (isActive && pm.isInteractive) {
+                sampleBatteryOnce(screenOn = true)
+                delay(2000L)
+            }
         }
     }
 
@@ -212,7 +222,6 @@ class ToolboxMonitorService : Service() {
         _latestPowerW.value = snap.powerW
         BatterySessionStore.recordSample(this@ToolboxMonitorService, snap, screenOn, now)
         if (screenOn) {
-            PerfStatsHolder.appendBatterySample(snap.tempC, snap.powerW, now)
             sendBroadcast(
                 Intent(PerfStatsHolder.ACTION_BATTERY_SAMPLE)
                     .setPackage(packageName)
@@ -457,7 +466,16 @@ class ToolboxMonitorService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            cachedMainPendingIntent = null
+            BatterySessionStore.trimMemory()
+        }
+    }
+
     override fun onDestroy() {
+        batteryLoopJob?.cancel()
         appMonitorJob?.cancel()
         try {
             cm.unregisterNetworkCallback(networkCallback)

@@ -171,7 +171,7 @@ object PerfStatsHolder {
         pList.add(watts)
         tList.add(tempC)
         tsList.add(timestampMs)
-        if (pList.size > 300) {
+        if (pList.size > 180) {
             pList.removeAt(0)
             tList.removeAt(0)
             tsList.removeAt(0)

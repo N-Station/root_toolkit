@@ -61,7 +61,7 @@ class BatteryCenterFragment : Fragment() {
             ToolboxKit.refreshBatteryCapacityWithRoot()
             refreshAllData()
             while (isActive) {
-                delay(3000L)
+                delay(2000L)
                 val snap = withContext(Dispatchers.IO) {
                     ToolboxKit.readBatterySnapshot(requireContext())
                 }
