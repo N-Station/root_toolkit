@@ -35,7 +35,7 @@
                     android:letterSpacing="-0.02"
                     android:text="RootToolbox"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="22sp"
+                    android:textSize="26sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.chip.Chip
@@ -62,7 +62,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="14dp" />
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="12dp" />
     </FrameLayout>
 
     <!-- Scrim behind secondary page for depth & predictive back reveal -->

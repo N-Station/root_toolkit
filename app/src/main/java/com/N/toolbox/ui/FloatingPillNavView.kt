@@ -1,25 +1,34 @@
 package com.N.toolbox.ui
 
+import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.card.MaterialCardView
 import com.N.toolbox.core.ThemeManager
 
 /**
- * 精致紧凑的 MD3E 悬浮胶囊导航栏（对标参考图比例）：
- * 硬件加速弹性指示器平滑滑动 + 选中项图标与文字轻盈展开，零 TransitionManager 布局卡顿。
+ * 1:1 迁移自 CustomLand FloatingPillNavBar (M3 Expressive):
+ * - 外层胶囊：CircleShape, surfaceContainerHigh, 无描边, 8dp 柔和阴影 (6% ambient / 12% spot)
+ * - 内层容器：padding(horizontal = 8dp, vertical = 6dp), 项间距 6dp
+ * - 单项尺寸：minHeight = 48dp, CircleShape, 选中水平 padding 18dp / 未选中 16dp, 垂直 10dp
+ * - 图标动效：22dp, 选中 scale 1.0 -> 1.06 (spring damping=0.62, stiffness=380)
+ * - 文字动效：8dp 间距 + 13sp SemiBold labelLarge, 水平弹性展开(0.62/380)+淡入 / 收缩(0.75/420)+淡出
+ * - 颜色动效：背景 Transparent <-> secondaryContainer, 前景 onSurfaceVariant <-> onSecondaryContainer
  */
 class FloatingPillNavView @JvmOverloads constructor(
     context: Context,
@@ -36,62 +45,27 @@ class FloatingPillNavView @JvmOverloads constructor(
     private data class TabHolder(
         val tab: NavTab,
         val container: LinearLayout,
+        val bgDrawable: GradientDrawable,
         val icon: ImageView,
-        val label: TextView
+        val labelClip: FrameLayout,
+        val label: TextView,
+        val fullLabelClipWidth: Int,
+        var currentBgColor: Int = Color.TRANSPARENT,
+        var currentFgColor: Int = Color.GRAY,
+        var isSelectedState: Boolean = false,
+        var expandAnimator: ValueAnimator? = null,
+        var colorAnimator: ValueAnimator? = null
     )
 
     private val holders = mutableListOf<TabHolder>()
     private var selectedId: Int = -1
     private var onSelectListener: ((Int) -> Unit)? = null
+    private val argbEvaluator = ArgbEvaluator()
 
-    private var pillLeft = 0f
-    private var pillRight = 0f
-    private var pillInitialized = false
-    private var pillAnimator: ValueAnimator? = null
-
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pillRect = RectF()
-
-    private val row = object : LinearLayout(context) {
-        init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val pad = dp(6)
-            setPadding(pad, pad, pad, pad)
-            setWillNotDraw(false)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            val active = holders.firstOrNull { it.tab.id == selectedId } ?: return
-            val targetL = active.container.left.toFloat()
-            val targetR = active.container.right.toFloat()
-            if (!pillInitialized || (pillAnimator?.isRunning != true && (pillLeft != targetL || pillRight != targetR))) {
-                if (!pillInitialized) {
-                    pillLeft = targetL
-                    pillRight = targetR
-                    pillInitialized = true
-                    invalidate()
-                } else {
-                    animatePillTo(targetL, targetR)
-                }
-            }
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            if (pillInitialized && pillRight > pillLeft) {
-                pillPaint.color = ThemeManager.resolveColor(
-                    context,
-                    com.google.android.material.R.attr.colorSecondaryContainer,
-                    0xFF3A4458.toInt()
-                )
-                val vPad = dp(6).toFloat()
-                val radius = (height - vPad * 2f) / 2f
-                pillRect.set(pillLeft, vPad, pillRight, height - vPad)
-                canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
-            }
-            super.onDraw(canvas)
-        }
+    private val row = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), dp(6), dp(8), dp(6))
     }
 
     init {
@@ -104,61 +78,144 @@ class FloatingPillNavView @JvmOverloads constructor(
             ThemeManager.resolveColor(
                 context,
                 com.google.android.material.R.attr.colorSurfaceContainerHigh,
-                0xFF20242C.toInt()
+                0xFF282B32.toInt()
             )
         )
+        // CustomLand 柔和胶囊阴影：ambient 6% Black, spot 12% Black（消除浅色模式生硬矩形光晕）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            outlineAmbientShadowColor = 0x0F000000
+            outlineSpotShadowColor = 0x1F000000
+        }
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (h > 0) {
+            val circleRadius = h / 2f
+            if (radius != circleRadius) {
+                radius = circleRadius
+            }
+        }
     }
 
     fun setTabs(tabs: List<NavTab>, onSelect: (Int) -> Unit) {
         onSelectListener = onSelect
+        holders.forEach {
+            it.expandAnimator?.cancel()
+            it.colorAnimator?.cancel()
+        }
         row.removeAllViews()
         holders.clear()
-        pillInitialized = false
+
+        val inactiveFg = resolveInactiveFg()
+        val rippleColor = ColorUtils.setAlphaComponent(
+            ThemeManager.resolveColor(
+                context,
+                com.google.android.material.R.attr.colorOnSecondaryContainer,
+                0xFFD8E3FA.toInt()
+            ),
+            36
+        )
+
+        val itemHeight = dp(48)
+        val pillCorner = itemHeight / 2f
+        val iconSize = dp(22)
+        val labelSpacer = dp(8)
 
         tabs.forEachIndexed { idx, tab ->
+            val bgDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = pillCorner
+                setColor(Color.TRANSPARENT)
+            }
+            val maskDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = pillCorner
+                setColor(Color.WHITE)
+            }
+            val rippleBg = RippleDrawable(
+                ColorStateList.valueOf(rippleColor),
+                bgDrawable,
+                maskDrawable
+            )
+
             val itemBox = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                minimumWidth = dp(52)
+                background = rippleBg
+                minimumHeight = itemHeight
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(44)
+                    itemHeight
                 ).apply {
-                    if (idx > 0) marginStart = dp(4)
+                    if (idx > 0) marginStart = dp(6)
                 }
-                setPadding(dp(14), 0, dp(14), 0)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
             }
 
             val icon = ImageView(context).apply {
                 setImageResource(tab.iconRes)
-                layoutParams = LinearLayout.LayoutParams(dp(21), dp(21))
+                imageTintList = ColorStateList.valueOf(inactiveFg)
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
             }
 
             val label = TextView(context).apply {
                 text = tab.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                letterSpacing = 0.0115f
                 paint.isFakeBoldText = true
                 maxLines = 1
-                visibility = View.GONE
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginStart = dp(7)
-                }
+                isSingleLine = true
+                setTextColor(inactiveFg)
                 ThemeManager.styleTextView(this)
             }
 
+            // 预测量标签自然宽度，支持 1:1 水平弹簧展开/收缩而不换行
+            label.measure(
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+            val fullClipWidth = labelSpacer + label.measuredWidth
+
+            val labelClip = FrameLayout(context).apply {
+                clipChildren = true
+                clipToPadding = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT)
+                visibility = View.GONE
+            }
+            labelClip.addView(
+                label,
+                FrameLayout.LayoutParams(
+                    label.measuredWidth,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_VERTICAL or Gravity.START
+                ).apply {
+                    marginStart = labelSpacer
+                }
+            )
+
             itemBox.addView(icon)
-            itemBox.addView(label)
+            itemBox.addView(labelClip)
             SpringMotion.attachPressBounce(itemBox, 0.94f)
             itemBox.setOnClickListener { selectTab(tab.id, animate = true, notify = true) }
 
             row.addView(itemBox)
-            holders.add(TabHolder(tab, itemBox, icon, label))
+            holders.add(
+                TabHolder(
+                    tab = tab,
+                    container = itemBox,
+                    bgDrawable = bgDrawable,
+                    icon = icon,
+                    labelClip = labelClip,
+                    label = label,
+                    fullLabelClipWidth = fullClipWidth,
+                    currentBgColor = Color.TRANSPARENT,
+                    currentFgColor = inactiveFg
+                )
+            )
         }
     }
 
@@ -166,67 +223,138 @@ class FloatingPillNavView @JvmOverloads constructor(
         if (selectedId == tabId) return
         selectedId = tabId
 
-        val activeFg = ThemeManager.resolveColor(
-            context,
-            com.google.android.material.R.attr.colorOnSecondaryContainer,
-            0xFFDBE2F9.toInt()
-        )
-        val inactiveFg = ThemeManager.resolveColor(
-            context,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            0xFF8E95A3.toInt()
-        )
+        val activeBg = resolveActiveBg()
+        val activeFg = resolveActiveFg()
+        val inactiveFg = resolveInactiveFg()
+        val shouldAnimate = animate && isLaidOut
 
         holders.forEach { h ->
             val isSelected = h.tab.id == tabId
-            h.label.visibility = if (isSelected) View.VISIBLE else View.GONE
-            h.label.setTextColor(activeFg)
-            h.icon.imageTintList = ColorStateList.valueOf(if (isSelected) activeFg else inactiveFg)
-            if (isSelected) {
-                h.container.setPadding(dp(18), 0, dp(18), 0)
-                if (animate && isLaidOut) {
-                    h.label.alpha = 0f
-                    h.label.animate().alpha(1f).setDuration(180L).start()
-                    h.icon.scaleX = 0.86f
-                    h.icon.scaleY = 0.86f
-                    h.icon.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(240L)
-                        .setInterpolator(SpringMotion.SPRING_OVERSHOOT)
-                        .start()
+            val targetBg = if (isSelected) activeBg else Color.TRANSPARENT
+            val targetFg = if (isSelected) activeFg else inactiveFg
+            val targetHPad = if (isSelected) dp(18) else dp(16)
+            val targetWidth = if (isSelected) h.fullLabelClipWidth else 0
+            val targetAlpha = if (isSelected) 1f else 0f
+            val targetIconScale = if (isSelected) 1.06f else 1.0f
+
+            h.expandAnimator?.cancel()
+            h.colorAnimator?.cancel()
+            h.icon.animate().cancel()
+
+            if (!shouldAnimate) {
+                h.isSelectedState = isSelected
+                h.currentBgColor = targetBg
+                h.currentFgColor = targetFg
+                h.bgDrawable.setColor(targetBg)
+                h.icon.imageTintList = ColorStateList.valueOf(targetFg)
+                h.label.setTextColor(targetFg)
+                h.icon.scaleX = targetIconScale
+                h.icon.scaleY = targetIconScale
+                h.container.setPadding(targetHPad, dp(10), targetHPad, dp(10))
+                h.labelClip.layoutParams = (h.labelClip.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = targetWidth
                 }
+                h.labelClip.alpha = targetAlpha
+                h.labelClip.visibility = if (isSelected) View.VISIBLE else View.GONE
             } else {
-                h.container.setPadding(dp(14), 0, dp(14), 0)
+                val stateChanged = h.isSelectedState != isSelected
+                h.isSelectedState = isSelected
+
+                // 1. 图标弹簧缩放：1.0f <-> 1.06f (spring 0.62 / 380)
+                h.icon.animate()
+                    .scaleX(targetIconScale)
+                    .scaleY(targetIconScale)
+                    .setDuration(SpringMotion.EXPRESSIVE_SPRING_DURATION_MS)
+                    .setInterpolator(SpringMotion.EXPRESSIVE_SPRING)
+                    .start()
+
+                // 2. 背景与前景平滑着色过渡 (animateColorAsState)
+                val startBg = h.currentBgColor
+                val startFg = h.currentFgColor
+                if (startBg != targetBg || startFg != targetFg) {
+                    h.colorAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = SpringMotion.COLOR_TRANSITION_DURATION_MS
+                        interpolator = SpringMotion.EMPHASIZED_DECELERATE
+                        addUpdateListener { anim ->
+                            val f = anim.animatedValue as Float
+                            val bg = argbEvaluator.evaluate(f, startBg, targetBg) as Int
+                            val fg = argbEvaluator.evaluate(f, startFg, targetFg) as Int
+                            h.currentBgColor = bg
+                            h.currentFgColor = fg
+                            h.bgDrawable.setColor(bg)
+                            h.icon.imageTintList = ColorStateList.valueOf(fg)
+                            h.label.setTextColor(fg)
+                        }
+                        start()
+                    }
+                }
+
+                // 3. 标签水平弹性展开/收缩 + 水平内边距平滑过渡 (0.62/380 enter, 0.75/420 exit)
+                if (stateChanged) {
+                    val startWidth = if (h.labelClip.visibility == View.VISIBLE) h.labelClip.layoutParams.width else 0
+                    val startAlpha = if (h.labelClip.visibility == View.VISIBLE) h.labelClip.alpha else 0f
+                    val startPad = h.container.paddingLeft
+                    if (isSelected) {
+                        h.labelClip.visibility = View.VISIBLE
+                    }
+                    h.expandAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = if (isSelected) {
+                            SpringMotion.EXPRESSIVE_SPRING_DURATION_MS
+                        } else {
+                            SpringMotion.EXIT_SPRING_DURATION_MS
+                        }
+                        interpolator = if (isSelected) {
+                            SpringMotion.EXPRESSIVE_SPRING
+                        } else {
+                            SpringMotion.EXIT_SPRING
+                        }
+                        addUpdateListener { anim ->
+                            val f = anim.animatedValue as Float
+                            val newW = (startWidth + (targetWidth - startWidth) * f).toInt().coerceAtLeast(0)
+                            val newPad = (startPad + (targetHPad - startPad) * f).toInt()
+                            h.container.setPadding(newPad, dp(10), newPad, dp(10))
+                            val lp = h.labelClip.layoutParams as LinearLayout.LayoutParams
+                            if (lp.width != newW) {
+                                lp.width = newW
+                                h.labelClip.layoutParams = lp
+                            }
+                            h.labelClip.alpha = (startAlpha + (targetAlpha - startAlpha) * f).coerceIn(0f, 1f)
+                        }
+                        addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: android.animation.Animator) {
+                                if (!h.isSelectedState) {
+                                    h.labelClip.visibility = View.GONE
+                                }
+                            }
+                        })
+                        start()
+                    }
+                }
             }
         }
-
-        if (!animate) {
-            pillInitialized = false
-        }
-        row.requestLayout()
 
         if (notify) {
             onSelectListener?.invoke(tabId)
         }
     }
 
-    private fun animatePillTo(targetL: Float, targetR: Float) {
-        val startL = pillLeft
-        val startR = pillRight
-        pillAnimator?.cancel()
-        pillAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 280L
-            interpolator = SpringMotion.SPRING_OVERSHOOT
-            addUpdateListener { anim ->
-                val f = anim.animatedValue as Float
-                pillLeft = startL + (targetL - startL) * f
-                pillRight = startR + (targetR - startR) * f
-                row.invalidate()
-            }
-            start()
-        }
-    }
+    private fun resolveActiveBg(): Int = ThemeManager.resolveColor(
+        context,
+        com.google.android.material.R.attr.colorSecondaryContainer,
+        0xFF394761.toInt()
+    )
+
+    private fun resolveActiveFg(): Int = ThemeManager.resolveColor(
+        context,
+        com.google.android.material.R.attr.colorOnSecondaryContainer,
+        0xFFD8E3FA.toInt()
+    )
+
+    private fun resolveInactiveFg(): Int = ThemeManager.resolveColor(
+        context,
+        com.google.android.material.R.attr.colorOnSurfaceVariant,
+        0xFFC4C6D0.toInt()
+    )
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(

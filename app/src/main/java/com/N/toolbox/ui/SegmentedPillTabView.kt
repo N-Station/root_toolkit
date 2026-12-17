@@ -1,19 +1,25 @@
 package com.N.toolbox.ui
 
+import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.N.toolbox.core.ThemeManager
 
 /**
- * 居中对称、带顺滑弹性滑动胶囊指示器的 MD3E 分段标签栏（纯 Canvas 渲染，零重排卡顿）
+ * 对齐 CustomLand ExpressiveSegmentedSelector 的居中对称分段胶囊标签栏：
+ * - 外轨道：CircleShape, surfaceContainerHighest @ 72% alpha, 4dp 内边距
+ * - 单项高度：44dp，圆角胶囊选中指示器（colorPrimary + colorOnPrimary）
+ * - 动效：0.62/380 弹簧滑动指示器 + ArgbEvaluator 平滑前景色过渡 + 按压微缩放回弹
  */
 class SegmentedPillTabView @JvmOverloads constructor(
     context: Context,
@@ -22,15 +28,18 @@ class SegmentedPillTabView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     private val tabs = mutableListOf<TextView>()
+    private val currentTextColors = mutableListOf<Int>()
     private var selectedIndex = 0
     private var indicatorPos = 0f
     private var indicatorAnimator: ValueAnimator? = null
+    private var colorAnimator: ValueAnimator? = null
     private var onSelectListener: ((Int) -> Unit)? = null
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val pad = dp(4f)
+    private val argbEvaluator = ArgbEvaluator()
 
     init {
         orientation = HORIZONTAL
@@ -42,28 +51,38 @@ class SegmentedPillTabView @JvmOverloads constructor(
 
     fun setTabs(labels: List<String>, initialIndex: Int = 0, onSelect: (Int) -> Unit) {
         onSelectListener = onSelect
+        indicatorAnimator?.cancel()
+        colorAnimator?.cancel()
         removeAllViews()
         tabs.clear()
+        currentTextColors.clear()
         selectedIndex = initialIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
         indicatorPos = selectedIndex.toFloat()
 
+        val itemH = dp(44f).toInt()
+        val hPad = dp(8f).toInt()
         labels.forEachIndexed { idx, title ->
             val tv = TextView(context).apply {
                 text = title
                 gravity = Gravity.CENTER
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                letterSpacing = 0.0115f
                 paint.isFakeBoldText = true
                 isClickable = true
                 isFocusable = true
-                layoutParams = LayoutParams(0, dp(36f).toInt(), 1f)
+                setPadding(hPad, 0, hPad, 0)
+                layoutParams = LayoutParams(0, itemH, 1f)
                 ThemeManager.styleTextView(this)
+                SpringMotion.attachPressBounce(this, 0.96f)
                 setOnClickListener { selectIndex(idx, animate = true, notify = true) }
             }
             addView(tv)
             tabs.add(tv)
+            currentTextColors.add(0)
         }
-        updateTextColors()
+        applyTextColors(animate = false)
         invalidate()
     }
 
@@ -71,13 +90,13 @@ class SegmentedPillTabView @JvmOverloads constructor(
         if (index !in tabs.indices) return
         val changed = selectedIndex != index
         selectedIndex = index
-        updateTextColors()
+        applyTextColors(animate = animate && isLaidOut)
 
         indicatorAnimator?.cancel()
         if (animate && isLaidOut) {
             indicatorAnimator = ValueAnimator.ofFloat(indicatorPos, index.toFloat()).apply {
-                duration = 260L
-                interpolator = SpringMotion.SPRING_OVERSHOOT
+                duration = SpringMotion.EXPRESSIVE_SPRING_DURATION_MS
+                interpolator = SpringMotion.EXPRESSIVE_SPRING
                 addUpdateListener {
                     indicatorPos = it.animatedValue as Float
                     invalidate()
@@ -94,19 +113,42 @@ class SegmentedPillTabView @JvmOverloads constructor(
         }
     }
 
-    private fun updateTextColors() {
+    private fun applyTextColors(animate: Boolean) {
         val activeColor = ThemeManager.resolveColor(
             context,
-            com.google.android.material.R.attr.colorOnSecondaryContainer,
+            com.google.android.material.R.attr.colorOnPrimary,
             0xFFFFFFFF.toInt()
         )
         val inactiveColor = ThemeManager.resolveColor(
             context,
             com.google.android.material.R.attr.colorOnSurfaceVariant,
-            0xFF9AA0AA.toInt()
+            0xFFC4C6D0.toInt()
         )
-        tabs.forEachIndexed { idx, tv ->
-            tv.setTextColor(if (idx == selectedIndex) activeColor else inactiveColor)
+
+        colorAnimator?.cancel()
+        if (!animate) {
+            tabs.forEachIndexed { idx, tv ->
+                val c = if (idx == selectedIndex) activeColor else inactiveColor
+                currentTextColors[idx] = c
+                tv.setTextColor(c)
+            }
+            return
+        }
+
+        val startColors = currentTextColors.toList()
+        val targetColors = tabs.indices.map { idx -> if (idx == selectedIndex) activeColor else inactiveColor }
+        colorAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SpringMotion.COLOR_TRANSITION_DURATION_MS
+            interpolator = SpringMotion.EMPHASIZED_DECELERATE
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                tabs.forEachIndexed { idx, tv ->
+                    val c = argbEvaluator.evaluate(f, startColors[idx], targetColors[idx]) as Int
+                    currentTextColors[idx] = c
+                    tv.setTextColor(c)
+                }
+            }
+            start()
         }
     }
 
@@ -115,15 +157,17 @@ class SegmentedPillTabView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        trackPaint.color = ThemeManager.resolveColor(
+        val rawTrack = ThemeManager.resolveColor(
             context,
-            com.google.android.material.R.attr.colorSurfaceContainerHigh,
-            0xFF23262E.toInt()
+            com.google.android.material.R.attr.colorSurfaceContainerHighest,
+            0xFF33363D.toInt()
         )
+        trackPaint.color = ColorUtils.setAlphaComponent(rawTrack, 184) // 72% alpha 对齐 CustomLand
+
         pillPaint.color = ThemeManager.resolveColor(
             context,
-            com.google.android.material.R.attr.colorSecondaryContainer,
-            0xFF3A4458.toInt()
+            com.google.android.material.R.attr.colorPrimary,
+            0xFFADC8FF.toInt()
         )
 
         val outerRadius = h / 2f

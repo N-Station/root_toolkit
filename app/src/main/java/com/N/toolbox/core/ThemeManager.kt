@@ -22,7 +22,7 @@ data class ThemePaletteOption(
 )
 
 /**
- * MD3 Expressive 主题、动态取色、深浅色与字体管理
+ * MD3 Expressive 主题、动态取色、深浅色与字体管理（对齐 CustomLand 7 色阶体系）
  */
 object ThemeManager {
     private const val PREFS = "md3e_theme_prefs"
@@ -35,13 +35,13 @@ object ThemeManager {
     const val NIGHT_DARK = 2
 
     val palettes: List<ThemePaletteOption> = listOf(
-        ThemePaletteOption(0, "谷歌蓝", 0xFF0B57D0.toInt(), R.style.ThemeOverlay_RootToolbox_Blue),
-        ThemePaletteOption(1, "柔紫蓝", 0xFF5B5CE6.toInt(), R.style.ThemeOverlay_RootToolbox_Indigo),
-        ThemePaletteOption(2, "青碧", 0xFF006A6A.toInt(), R.style.ThemeOverlay_RootToolbox_Teal),
-        ThemePaletteOption(3, "翠绿", 0xFF146C2E.toInt(), R.style.ThemeOverlay_RootToolbox_Green),
-        ThemePaletteOption(4, "琥珀", 0xFF9C4F00.toInt(), R.style.ThemeOverlay_RootToolbox_Amber),
-        ThemePaletteOption(5, "珊瑚红", 0xFFB3261E.toInt(), R.style.ThemeOverlay_RootToolbox_Coral),
-        ThemePaletteOption(6, "玫红", 0xFF984061.toInt(), R.style.ThemeOverlay_RootToolbox_Rose)
+        ThemePaletteOption(0, "谷歌蓝", 0xFF4285F4.toInt(), R.style.ThemeOverlay_RootToolbox_Blue),
+        ThemePaletteOption(1, "青碧", 0xFF00897B.toInt(), R.style.ThemeOverlay_RootToolbox_Teal),
+        ThemePaletteOption(2, "靛紫", 0xFF6750A4.toInt(), R.style.ThemeOverlay_RootToolbox_Indigo),
+        ThemePaletteOption(3, "珊瑚", 0xFFD85643.toInt(), R.style.ThemeOverlay_RootToolbox_Coral),
+        ThemePaletteOption(4, "琥珀", 0xFFD9820B.toInt(), R.style.ThemeOverlay_RootToolbox_Amber),
+        ThemePaletteOption(5, "森绿", 0xFF2E7D32.toInt(), R.style.ThemeOverlay_RootToolbox_Green),
+        ThemePaletteOption(6, "玫红", 0xFFC2185B.toInt(), R.style.ThemeOverlay_RootToolbox_Rose)
     )
 
     @Volatile

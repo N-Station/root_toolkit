@@ -17,7 +17,6 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.N.toolbox.R
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
 import com.N.toolbox.core.ThemeManager
@@ -26,6 +25,7 @@ import com.N.toolbox.databinding.FragmentGlobalSettingsBinding
 import com.N.toolbox.features.perf.OverlayConfig
 import com.N.toolbox.features.perf.PerfOverlayService
 import com.N.toolbox.features.perf.PerfStatsHolder
+import com.N.toolbox.ui.SpringMotion
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -70,7 +70,10 @@ class GlobalSettingsFragment : Fragment() {
                         suppressListeners = false
                         Toast.makeText(ctx, "请允许悬浮窗权限", Toast.LENGTH_SHORT).show()
                     } else {
-                        ContextCompat.startForegroundService(ctx, Intent(ctx, PerfOverlayService::class.java).putExtra(PerfOverlayService.EXTRA_FPS_ONLY, false))
+                        ContextCompat.startForegroundService(
+                            ctx,
+                            Intent(ctx, PerfOverlayService::class.java).putExtra(PerfOverlayService.EXTRA_FPS_ONLY, false)
+                        )
                     }
                 }
             } else {
@@ -177,18 +180,18 @@ class GlobalSettingsFragment : Fragment() {
             activity?.recreate()
         }
 
-        val nightSetting = ThemeManager.getNightModeSetting(ctx)
-        val checkedBtnId = when (nightSetting) {
-            ThemeManager.NIGHT_LIGHT -> R.id.btnNightLight
-            ThemeManager.NIGHT_DARK -> R.id.btnNightDark
-            else -> R.id.btnNightSystem
+        val initialNightIdx = when (ThemeManager.getNightModeSetting(ctx)) {
+            ThemeManager.NIGHT_LIGHT -> 1
+            ThemeManager.NIGHT_DARK -> 2
+            else -> 0
         }
-        binding.toggleNightMode.check(checkedBtnId)
-        binding.toggleNightMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            val newMode = when (checkedId) {
-                R.id.btnNightLight -> ThemeManager.NIGHT_LIGHT
-                R.id.btnNightDark -> ThemeManager.NIGHT_DARK
+        binding.segNightMode.setTabs(
+            labels = listOf("跟随系统", "浅色", "深色"),
+            initialIndex = initialNightIdx
+        ) { idx ->
+            val newMode = when (idx) {
+                1 -> ThemeManager.NIGHT_LIGHT
+                2 -> ThemeManager.NIGHT_DARK
                 else -> ThemeManager.NIGHT_FOLLOW_SYSTEM
             }
             if (newMode != ThemeManager.getNightModeSetting(ctx)) {
@@ -212,7 +215,10 @@ class GlobalSettingsFragment : Fragment() {
                     shape = GradientDrawable.OVAL
                     setColor(option.seedColor)
                     if (option.index == selectedPalette) {
-                        setStroke(dp(3), ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
+                        setStroke(
+                            dp(3),
+                            ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+                        )
                     }
                 }
             }
@@ -227,6 +233,7 @@ class GlobalSettingsFragment : Fragment() {
                 }
                 wrap.addView(check)
             }
+            SpringMotion.attachPressBounce(wrap, 0.88f)
             wrap.setOnClickListener {
                 if (option.index != ThemeManager.getPaletteIndex(ctx)) {
                     ThemeManager.setPaletteIndex(ctx, option.index)

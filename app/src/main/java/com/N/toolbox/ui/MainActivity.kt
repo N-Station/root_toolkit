@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInsets() {
-        val basePillMargin = dp(14)
+        val basePillMargin = dp(12)
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             binding.topBar.setPadding(
