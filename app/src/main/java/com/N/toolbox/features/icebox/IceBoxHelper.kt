@@ -256,7 +256,7 @@ object IceBoxHelper {
     }
 
     /**
-     * 导出诊断日志到 Download/RootToolbox/logs/icebox_log.txt。
+     * 导出诊断日志到 Download/RootToolkit/logs/icebox_log.txt。
      */
     suspend fun exportDiagnosticLog(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
@@ -265,12 +265,12 @@ object IceBoxHelper {
             val listConf = ToolboxKit.execShell("cat ${IceBoxAutoUnfreezeHook.LIST_CONFIG_PATH} 2>&1", log = false).output
             val xposedConf = ToolboxKit.execShell("cat ${XposedConfigReader.CONFIG_PATH} 2>&1", log = false).output
             val logcat = ToolboxKit.execShell(
-                "logcat -d -t 200 | grep -iE 'IceBox|RootToolbox|Xposed|LSPosed' 2>&1",
+                "logcat -d -t 200 | grep -iE 'IceBox|RootToolkit|Xposed|LSPosed' 2>&1",
                 log = false
             ).output.ifBlank { "(暂无匹配日志)" }
 
             val report = buildString {
-                appendLine("=== RootToolbox 极简冰箱诊断日志 ===")
+                appendLine("=== RootToolkit 极简冰箱诊断日志 ===")
                 appendLine("导出时间: $timeStr")
                 appendLine("设备: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})")
                 appendLine("权限模式: ${PrivilegeManager.state.value.mode.label} (${PrivilegeManager.state.value.provider})")
@@ -291,10 +291,10 @@ object IceBoxHelper {
             }
 
             val fileName = "icebox_log.txt"
-            AppManagerHelper.saveToDownloads(context, "RootToolbox/logs", fileName, "text/plain") { out ->
+            AppManagerHelper.saveToDownloads(context, "RootToolkit/logs", fileName, "text/plain") { out ->
                 out.write(report.toByteArray(Charsets.UTF_8))
             }
-            "Download/RootToolbox/logs/$fileName"
+            "Download/RootToolkit/logs/$fileName"
         }
     }
 }
