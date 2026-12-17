@@ -157,18 +157,34 @@ class PartitionBackupFragment : Fragment() {
     }
 
     private fun loadPartitions() {
+        if (cachedPartitions.isNotEmpty()) {
+            allPartitions = cachedPartitions
+            cachedPartitions = allPartitions
+            binding.progressPartitions.visibility = View.GONE
+            applyFilter()
+            return
+        }
         binding.progressPartitions.visibility = View.VISIBLE
         viewLifecycleOwner.lifecycleScope.launch {
             val cmd = """
                 for p in /dev/block/by-name/*; do
                   [ -e "${'$'}p" ] || continue
-                  name=${'$'}(basename "${'$'}p")
-                  real=${'$'}(readlink -f "${'$'}p" 2>/dev/null)
-                  dev=${'$'}(basename "${'$'}real")
-                  size512=${'$'}(cat "/sys/class/block/${'$'}dev/size" 2>/dev/null || echo 0)
-                  start512=${'$'}(cat "/sys/class/block/${'$'}dev/start" 2>/dev/null || echo 0)
-                  disk=${'$'}(echo "${'$'}dev" | sed -E 's/p?[0-9]+$//')
-                  secSize=${'$'}(cat "/sys/block/${'$'}disk/queue/logical_block_size" 2>/dev/null || echo 0)
+                  name="${'$'}{p##*/}"
+                  real="${'$'}(readlink -f "${'$'}p" 2>/dev/null)" || continue
+                  dev="${'$'}{real##*/}"
+                  size512=0; [ -r "/sys/class/block/${'$'}dev/size" ] && read -r size512 < "/sys/class/block/${'$'}dev/size"
+                  start512=0; [ -r "/sys/class/block/${'$'}dev/start" ] && read -r start512 < "/sys/class/block/${'$'}dev/start"
+                  disk="${'$'}dev"
+                  while :; do
+                    case "${'$'}disk" in
+                      *[0-9]) disk="${'$'}{disk%?}" ;;
+                      *) break ;;
+                    esac
+                  done
+                  case "${'$'}disk" in
+                    mmcblk*p|nvme*n*p) disk="${'$'}{disk%p}" ;;
+                  esac
+                  secSize=0; [ -r "/sys/block/${'$'}disk/queue/logical_block_size" ] && read -r secSize < "/sys/block/${'$'}disk/queue/logical_block_size"
                   echo "${'$'}name|${'$'}p|${'$'}real|${'$'}size512|${'$'}start512|${'$'}secSize|${'$'}disk"
                 done
             """.trimIndent()
@@ -247,18 +263,17 @@ class PartitionBackupFragment : Fragment() {
     private fun confirmBatchBackup(targets: List<PartitionItem>) {
         val totalBytes = targets.sumOf { it.sizeBytes }
         val luns = targets.map { it.lun }.distinct().sorted().joinToString(", ")
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("批量导出 UFS 格式")
-            .setMessage(
-                "已选 ${targets.size} 个分区（约 ${formatSize(totalBytes)}）\n" +
-                    "LUN: $luns\n" +
-                    "导出 .img 与 rawprogram*.xml / partitions_manifest.xml 至 Download/RootToolkit/partitions/"
+        com.N.toolkit.ui.Md3BottomSheet.showActionSheet(
+            context = requireContext(),
+            title = "批量导出 UFS (${targets.size})",
+            subtitle = "约 ${formatSize(totalBytes)} · LUN: $luns · Download/RootToolkit/partitions/",
+            headerIconRes = null,
+            actions = listOf(
+                com.N.toolkit.ui.Md3BottomSheet.ActionItem("开始导出 .img / XML", null) {
+                    batchBackupPartitions(targets)
+                }
             )
-            .setPositiveButton("开始导出") { _, _ ->
-                batchBackupPartitions(targets)
-            }
-            .setNegativeButton("取消", null)
-            .show()
+        )
     }
 
     private fun batchBackupPartitions(targets: List<PartitionItem>) {

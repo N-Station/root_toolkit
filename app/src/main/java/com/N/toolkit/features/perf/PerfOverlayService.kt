@@ -201,7 +201,7 @@ class PerfOverlayService : Service() {
                 val rec = PerfStatsHolder.isRecording.value
                 val onlyFps = fpsOnlyMode
 
-                delay(if (onlyFps && !rec) 800L else 1000L)
+                delay(200L)
 
                 val metrics = withContext(Dispatchers.IO) {
                     val fps = if (onlyFps || cfg.showFps || rec) readActualRenderedFps() else 0f

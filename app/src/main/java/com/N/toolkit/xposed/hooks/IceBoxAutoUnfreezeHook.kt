@@ -178,7 +178,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
 
         const val DEFAULT_FREEZE_DELAY_SEC = 120L
         const val DEFAULT_FOREGROUND_RETRY_SEC = 60L
-        const val DEFAULT_DEBOUNCE_MS = 5000L
+        const val DEFAULT_DEBOUNCE_MS = 3000L
 
         private const val LOG_PREFIX = "RootToolkit-IceBox:"
 

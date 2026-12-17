@@ -1,7 +1,9 @@
 package com.N.toolkit.features.icebox
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -29,16 +31,13 @@ class IceBoxAdapter(
         var iconJob: Job? = null
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        return VH(ItemIceboxAppBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        VH(ItemIceboxAppBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = getItem(position)
         holder.b.tvAppName.text = item.appName
-        holder.b.tvPackageName.text = if (item.isSystem) "${item.packageName} · 系统" else item.packageName
-        holder.b.tvState.text = if (item.isEnabled) "运行中" else "已冻结"
-        holder.b.ivIcon.alpha = if (item.isEnabled) 1.0f else 0.52f
+        holder.b.ivIcon.alpha = if (item.isEnabled) 1.0f else 0.48f
 
         holder.iconJob?.cancel()
         holder.b.ivIcon.tag = item.packageName
@@ -48,7 +47,7 @@ class IceBoxAdapter(
         } else {
             holder.b.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
             holder.iconJob = scope.launch {
-                val drawable = withContext(Dispatchers.IO) { runCatching { context.packageManager.getApplicationIcon(item.packageName) }.getOrNull() }
+                val drawable = withContext(Dispatchers.IO) { loadRealIcon(item) }
                 if (drawable != null) {
                     iconCache.put(item.packageName, drawable)
                     if (holder.b.ivIcon.tag == item.packageName) {
@@ -63,6 +62,35 @@ class IceBoxAdapter(
             onLongClick(item)
             true
         }
+    }
+
+    private fun loadRealIcon(item: AppInfoItem): Drawable? {
+        val pm = context.packageManager
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(item.packageName, flags)
+            }
+            return info.loadIcon(pm)
+        } catch (_: Exception) {
+        }
+        if (item.sourceDir.isNotEmpty()) {
+            try {
+                @Suppress("DEPRECATION")
+                val pkgInfo = pm.getPackageArchiveInfo(item.sourceDir, 0)
+                val appInfo = pkgInfo?.applicationInfo
+                if (appInfo != null) {
+                    appInfo.sourceDir = item.sourceDir
+                    appInfo.publicSourceDir = item.sourceDir
+                    return appInfo.loadIcon(pm)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     companion object {

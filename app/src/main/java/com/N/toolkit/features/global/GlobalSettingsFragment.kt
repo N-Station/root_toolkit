@@ -17,8 +17,6 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.N.toolkit.core.PrivilegeManager
-import com.N.toolkit.core.PrivilegeMode
 import com.N.toolkit.core.ThemeManager
 import com.N.toolkit.core.ToolboxKit
 import com.N.toolkit.databinding.FragmentGlobalSettingsBinding
@@ -56,7 +54,6 @@ class GlobalSettingsFragment : Fragment() {
         binding.swShowGpu.isChecked = cfg.showGpu
         binding.swShowPower.isChecked = cfg.showPower
         binding.swSilentNotify.isChecked = ToolboxMonitorService.silentNotifyEnabled.value
-        binding.swVpnDns.isChecked = ToolboxMonitorService.vpnDnsEnabled.value
         suppressListeners = false
 
         binding.swPerfOverlay.setOnCheckedChangeListener { v, isChecked ->
@@ -108,26 +105,6 @@ class GlobalSettingsFragment : Fragment() {
             }
         }
 
-        binding.swVpnDns.setOnCheckedChangeListener { v, isChecked ->
-            if (suppressListeners) return@setOnCheckedChangeListener
-            SpringMotion.haptic(v)
-            if (isChecked && PrivilegeManager.state.value.mode.level < PrivilegeMode.ADB.level) {
-                suppressListeners = true
-                binding.swVpnDns.isChecked = false
-                suppressListeners = false
-                Toast.makeText(ctx, "需要 ADB 或更高权限", Toast.LENGTH_SHORT).show()
-                return@setOnCheckedChangeListener
-            }
-            if (isChecked) {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val (mode, host) = ToolboxMonitorService.captureCurrentPrivateDns(ctx)
-                    ToolboxMonitorService.setVpnDnsEnabled(ctx, true)
-                    updateVpnStatusText(ctx, ToolboxMonitorService.vpnConnected.value, true, mode, host)
-                }
-            } else {
-                ToolboxMonitorService.setVpnDnsEnabled(ctx, false)
-            }
-        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             PerfStatsHolder.overlayRunning.collect { running ->
@@ -157,19 +134,6 @@ class GlobalSettingsFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            combine(
-                ToolboxMonitorService.vpnConnected,
-                ToolboxMonitorService.vpnDnsEnabled
-            ) { connected, enabled ->
-                connected to enabled
-            }.collect { (connected, enabled) ->
-                val prefs = ctx.getSharedPreferences(ToolboxMonitorService.PREFS_NAME, Context.MODE_PRIVATE)
-                val savedMode = prefs.getString(ToolboxMonitorService.KEY_SAVED_DNS_MODE, "未记录") ?: "未记录"
-                val savedHost = prefs.getString(ToolboxMonitorService.KEY_SAVED_DNS_HOST, "") ?: ""
-                updateVpnStatusText(ctx, connected, enabled, savedMode, savedHost)
-            }
-        }
     }
 
     private fun setupAppearanceSection(ctx: Context) {
@@ -256,16 +220,6 @@ class GlobalSettingsFragment : Fragment() {
         }
     }
 
-    private fun updateVpnStatusText(
-        ctx: Context,
-        connected: Boolean,
-        enabled: Boolean,
-        savedMode: String,
-        savedHost: String
-    ) {
-        val savedText = if (savedMode == "hostname" && savedHost.isNotBlank()) "$savedMode ($savedHost)" else savedMode
-        binding.tvVpnDnsStatus.text = "VPN：${if (connected) "已连接" else "未连接"} · 已记录：$savedText"
-    }
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(
