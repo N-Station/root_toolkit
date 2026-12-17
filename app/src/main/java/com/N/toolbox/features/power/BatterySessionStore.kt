@@ -215,7 +215,7 @@ object BatterySessionStore {
                 updateDailyStatsLocked(now, snap, deltaMahStep, addOnMs, prev.currentLevel)
             }
 
-            // Append to 24h sample ring buffer at most every 30s or on level/charging change
+            // Append to 7d sample ring buffer at most every 30s or on level/charging change
             val levelChanged = lastLevel >= 0 && lastLevel != snap.level
             if (samples.isEmpty() || now - lastSampleSavedTs >= 30_000L || levelChanged) {
                 samples.add(

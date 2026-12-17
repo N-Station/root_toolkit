@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 class AuthActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAuthBinding
 
-    private val adbScript = "adb shell \"pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS; appops set com.N.toolbox SYSTEM_ALERT_WINDOW allow; appops set com.N.toolbox GET_USAGE_STATS allow\""
+    private val adbScript = "adb shell \"pm grant com.N.toolbox android.permission.WRITE_SECURE_SETTINGS; appops set com.N.toolbox SYSTEM_ALERT_WINDOW allow; appops set com.N.toolbox GET_USAGE_STATS allow; nohup app_process -Djava.class.path=$(pm path com.N.toolbox | head -n1 | cut -d: -f2) /system/bin com.N.toolbox.core.AdbShellDaemon >/dev/null 2>&1 &\""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyToActivity(this)
@@ -68,10 +68,10 @@ class AuthActivity : AppCompatActivity() {
 
                 binding.tvRootStatus.text = if (state.rootAvailable) "已就绪" else "未授权"
                 binding.tvShizukuStatus.text = if (state.shizukuAvailable) "已授权" else "未连接"
-                binding.tvAdbStatus.text = if (state.adbGranted) {
-                    "已授予 WRITE_SECURE_SETTINGS"
-                } else {
-                    "未授权 · 复制执行下方命令："
+                binding.tvAdbStatus.text = when {
+                    state.adbDaemonAlive -> "守护进程已连接 (UID 2000)"
+                    state.adbGranted -> "仅基础设置权限 · 请执行下方命令启动守护进程"
+                    else -> "未启动 · 复制执行下方命令："
                 }
             }
         }

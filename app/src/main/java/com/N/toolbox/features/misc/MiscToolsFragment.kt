@@ -370,13 +370,7 @@ class MiscToolsFragment : Fragment() {
 
             refreshTelephonyInputsForSlot()
 
-            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (!prefs.contains(KEY_ORIG_WIFI_MAC) && wifiMac.isNotBlank()) {
-                prefs.edit().putString(KEY_ORIG_WIFI_MAC, wifiMac).apply()
-            }
-            if (!prefs.contains(KEY_ORIG_BT_MAC) && btMac.isNotBlank()) {
-                prefs.edit().putString(KEY_ORIG_BT_MAC, btMac).apply()
-            }
+
         }
     }
 
@@ -528,17 +522,10 @@ class MiscToolsFragment : Fragment() {
 
     private fun resetBtMac() {
         viewLifecycleOwner.lifecycleScope.launch {
-            val ctx = requireContext()
             val propRes = ToolboxKit.execShell("setprop persist.vendor.service.bdroid.bdaddr \"\"")
-            val orig = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_ORIG_BT_MAC, "") ?: ""
-            val ok = if (orig.isNotBlank()) {
-                ToolboxKit.putSecureSetting(ctx, "bluetooth_address", orig)
-            } else {
-                ToolboxKit.execShell("settings delete secure bluetooth_address", log = false).success
-            }
-            if (ok && propRes.success) {
-                toast("已恢复蓝牙 MAC")
+            val delRes = ToolboxKit.execShell("settings delete secure bluetooth_address", log = false)
+            if (propRes.success || delRes.success) {
+                toast("已清除蓝牙 MAC 覆盖")
                 loadInitialValues()
             } else {
                 ToolboxKit.logFeatureError("恢复蓝牙 MAC", propRes.output)
@@ -655,7 +642,5 @@ class MiscToolsFragment : Fragment() {
         private const val KEY_ORIG_SIM_ISO = "orig_sim_iso"
         private const val KEY_ORIG_NET_ISO = "orig_net_iso"
         private const val KEY_ORIG_OP_NAME = "orig_op_name"
-        private const val KEY_ORIG_BT_MAC = "orig_bt_mac"
-        private const val KEY_ORIG_WIFI_MAC = "orig_wifi_mac"
     }
 }

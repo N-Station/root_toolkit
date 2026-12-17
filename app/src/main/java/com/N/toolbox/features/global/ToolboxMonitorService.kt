@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class ToolboxMonitorService : Service() {
@@ -91,10 +93,8 @@ class ToolboxMonitorService : Service() {
                 Intent.ACTION_POWER_CONNECTED,
                 Intent.ACTION_POWER_DISCONNECTED,
                 Intent.ACTION_BATTERY_CHANGED -> {
-                    if (!pm.isInteractive || action != Intent.ACTION_BATTERY_CHANGED) {
-                        scope.launch {
-                            sampleBatteryOnce(screenOn = pm.isInteractive)
-                        }
+                    scope.launch {
+                        sampleBatteryOnce(screenOn = pm.isInteractive)
                     }
                 }
             }
@@ -135,7 +135,7 @@ class ToolboxMonitorService : Service() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
-        ContextCompat.registerReceiver(this, powerEventReceiver, powerFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, powerEventReceiver, powerFilter, ContextCompat.RECEIVER_EXPORTED)
 
         cachedAppRules = SchedulerEngine.getAppRules(this)
         syncVpnDnsIfEnabled()
@@ -203,13 +203,11 @@ class ToolboxMonitorService : Service() {
     }
 
     private fun startBatteryLoopIfInteractive() {
+        // 事件驱动：通过 ACTION_BATTERY_CHANGED / 插拔电源 / 亮灭屏广播被动采样，零定时轮询唤醒
         batteryLoopJob?.cancel()
-        if (!pm.isInteractive) return
-        batteryLoopJob = scope.launch {
-            while (isActive && pm.isInteractive) {
-                sampleBatteryOnce(screenOn = true)
-                delay(3000L)
-            }
+        batteryLoopJob = null
+        scope.launch {
+            sampleBatteryOnce(screenOn = pm.isInteractive)
         }
     }
 
@@ -426,10 +424,11 @@ class ToolboxMonitorService : Service() {
     }
 
     private fun formatNotifyTitle(tempC: Float, watts: Float): String {
+        val hhmm = SimpleDateFormat("HH:mm", Locale.US).format(Date())
         return if (_silentNotifyEnabled.value) {
-            String.format(Locale.US, "%.1f ℃ · %.2f W", tempC, watts)
+            String.format(Locale.US, "● %.1f ℃ · %.2f W · %s", tempC, watts, hhmm)
         } else {
-            "RootToolbox 后台服务"
+            "● 后台运行中 · $hhmm"
         }
     }
 
@@ -449,6 +448,15 @@ class ToolboxMonitorService : Service() {
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .build()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val restartIntent = Intent(applicationContext, ToolboxMonitorService::class.java)
+        try {
+            ContextCompat.startForegroundService(applicationContext, restartIntent)
+        } catch (_: Throwable) {
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

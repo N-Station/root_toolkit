@@ -5,8 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.N.toolbox.IShellService
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +47,8 @@ data class PrivilegeState(
     val detail: String = "未授权，点击前往授权页面",
     val rootAvailable: Boolean = false,
     val shizukuAvailable: Boolean = false,
-    val adbGranted: Boolean = false
+    val adbGranted: Boolean = false,
+    val adbDaemonAlive: Boolean = false
 )
 
 data class ShellResult(
@@ -207,8 +211,9 @@ object PrivilegeManager {
         } catch (_: Throwable) {
         }
 
-        // 3. 探测 ADB WRITE_SECURE_SETTINGS
-        val adbOk = isAdbSecureSettingsGranted()
+        // 3. 探测 ADB 守护进程 & WRITE_SECURE_SETTINGS
+        val adbDaemonOk = pingAdbDaemon()
+        val adbOk = adbDaemonOk || isAdbSecureSettingsGranted()
 
         // 4. 优先级仲裁：若用户指定了模式且可用则优先；否则默认 ROOT > SHIZUKU > ADB > NONE
         val chosenMode = when (preferredMode) {
@@ -230,7 +235,8 @@ object PrivilegeManager {
                 detail = "已获取完整 Root 权限 ($rootProvider)",
                 rootAvailable = rootOk,
                 shizukuAvailable = shizukuOk,
-                adbGranted = adbOk
+                adbGranted = adbOk,
+                adbDaemonAlive = adbDaemonOk
             )
             PrivilegeMode.SHIZUKU -> PrivilegeState(
                 mode = PrivilegeMode.SHIZUKU,
@@ -238,15 +244,17 @@ object PrivilegeManager {
                 detail = if (rootOk) "当前锁定 Shizuku（检测到 Root 可随时切换）" else "已连接 Shizuku Shell (UID 2000)",
                 rootAvailable = rootOk,
                 shizukuAvailable = shizukuOk,
-                adbGranted = adbOk
+                adbGranted = adbOk,
+                adbDaemonAlive = adbDaemonOk
             )
             PrivilegeMode.ADB -> PrivilegeState(
                 mode = PrivilegeMode.ADB,
-                provider = "SecureSettings",
-                detail = "已授予 ADB WRITE_SECURE_SETTINGS（支持系统设置修改）",
+                provider = if (adbDaemonOk) "ADB Shell" else "SecureSettings",
+                detail = if (adbDaemonOk) "已连接 ADB 守护进程 (UID 2000)" else "仅授予 WRITE_SECURE_SETTINGS（建议启动守护进程）",
                 rootAvailable = rootOk,
                 shizukuAvailable = shizukuOk,
-                adbGranted = adbOk
+                adbGranted = adbOk,
+                adbDaemonAlive = adbDaemonOk
             )
             PrivilegeMode.NONE -> PrivilegeState(
                 mode = PrivilegeMode.NONE,
@@ -266,13 +274,55 @@ object PrivilegeManager {
         val result = when (currentMode) {
             PrivilegeMode.ROOT -> execRootRaw(command)
             PrivilegeMode.SHIZUKU -> execShizukuRaw(command)
-            PrivilegeMode.ADB -> execAdbFallback(command)
+            PrivilegeMode.ADB -> if (_state.value.adbDaemonAlive) execAdbDaemonRaw(command) else execAdbFallback(command)
             PrivilegeMode.NONE -> ShellResult(false, "权限不足：请先在授权页面配置 Root / Shizuku / ADB")
         }
         if (log) {
             appendLog("[${currentMode.name}] $command -> ${if (result.success) "OK" else "FAIL"} (${result.output.take(100)})")
         }
         result
+    }
+
+
+    private fun pingAdbDaemon(): Boolean {
+        return try {
+            LocalSocket().use { sock ->
+                sock.connect(LocalSocketAddress(AdbShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                sock.soTimeout = 1500
+                sock.outputStream.write("PING\n".toByteArray(Charsets.UTF_8))
+                sock.outputStream.flush()
+                val resp = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8)).readLine()?.trim()
+                resp == "PONG"
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun execAdbDaemonRaw(command: String): ShellResult {
+        return try {
+            LocalSocket().use { sock ->
+                sock.connect(LocalSocketAddress(AdbShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                sock.soTimeout = 20_000
+                val b64 = Base64.encodeToString(command.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                sock.outputStream.write("CMD:$b64\n".toByteArray(Charsets.UTF_8))
+                sock.outputStream.flush()
+                val resp = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8)).readLine()?.trim()
+                    ?: return ShellResult(false, "ADB 守护进程无响应")
+                if (resp.startsWith("RES:")) {
+                    val body = resp.removePrefix("RES:")
+                    val sep = body.indexOf(':')
+                    if (sep > 0) {
+                        val code = body.substring(0, sep).toIntOrNull() ?: -1
+                        val outBytes = Base64.decode(body.substring(sep + 1), Base64.NO_WRAP)
+                        return ShellResult(code == 0, String(outBytes, Charsets.UTF_8), code)
+                    }
+                }
+                ShellResult(false, resp)
+            }
+        } catch (e: Throwable) {
+            ShellResult(false, e.message ?: "ADB 守护进程连接失败")
+        }
     }
 
     private fun execAdbFallback(command: String): ShellResult {

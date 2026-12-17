@@ -92,7 +92,7 @@ class BatteryRingView @JvmOverloads constructor(
     }
 }
 
-/** 10 天充入/放出双柱图（带 100% 虚线基准线） */
+/** 7 天充入/放出双柱图（带 100% 虚线基准线） */
 class DualBarChartView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
