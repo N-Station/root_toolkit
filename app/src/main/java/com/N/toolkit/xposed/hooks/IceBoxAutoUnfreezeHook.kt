@@ -146,7 +146,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
                 val triggerAt = SystemClock.elapsedRealtime() + delayMs
                 val token = Binder.clearCallingIdentity()
                 try {
-                    am.setAndAllowWhileIdle(
+                    am.setExact(
                         AlarmManager.ELAPSED_REALTIME_WAKEUP,
                         triggerAt,
                         "RootToolkitIceBox:$pkg",
