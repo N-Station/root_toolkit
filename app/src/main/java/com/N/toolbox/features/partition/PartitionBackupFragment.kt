@@ -138,12 +138,12 @@ class PartitionBackupFragment : Fragment() {
     private fun backupPartition(item: PartitionItem) {
         viewLifecycleOwner.lifecycleScope.launch {
             toast("正在备份 ${item.name}...")
-            val outPath = "/sdcard/Download/RootToolbox/partitions/${item.name}.img"
-            val cmd = "mkdir -p /sdcard/Download/RootToolbox/partitions && dd if=\"${item.byNamePath}\" of=\"$outPath\" bs=4M 2>&1"
+            val outPath = "/sdcard/Download/RootToolkit/partitions/${item.name}.img"
+            val cmd = "mkdir -p /sdcard/Download/RootToolkit/partitions && dd if=\"${item.byNamePath}\" of=\"$outPath\" bs=4M 2>&1"
             val res = ToolboxKit.execShell(cmd)
             if (res.success) {
                 PrivilegeManager.appendLog("分区备份成功: $outPath")
-                toast("已备份: Download/RootToolbox/partitions/${item.name}.img")
+                toast("已备份: Download/RootToolkit/partitions/${item.name}.img")
             } else {
                 ToolboxKit.logFeatureError("分区备份(${item.name})", res.output)
                 toast("备份失败，详情见日志")
