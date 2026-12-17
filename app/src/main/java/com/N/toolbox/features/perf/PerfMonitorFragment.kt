@@ -81,7 +81,7 @@ class PerfMonitorFragment : Fragment() {
                     binding.tvRecordSummary.text =
                         "样本：${summary.sampleCount} · 平均：${"%.1f".format(summary.avgFps)} Hz\n" +
                         "最低：${"%.1f".format(summary.minFps)} · 最高：${"%.1f".format(summary.maxFps)} Hz\n" +
-                        "CSV：Download/RootToolbox/fps_logs/${summary.fileName}"
+                        "CSV：Download/RootToolkit/fps_logs/${summary.fileName}"
                 }
             }
         }
