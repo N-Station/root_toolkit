@@ -214,7 +214,7 @@ object AppManagerHelper {
                     appendLine("name=Remove ${app.appName}")
                     appendLine("version=${app.versionName}")
                     appendLine("versionCode=${app.versionCode}")
-                    appendLine("author=RootToolbox")
+                    appendLine("author=RootToolkit")
                     appendLine("description=Systemless force remove/override ${app.packageName} ($rawDir)")
                 }
                 addBytesToZip(zos, "module.prop", prop.toByteArray())
@@ -228,10 +228,10 @@ object AppManagerHelper {
                 addBytesToZip(zos, "$modSubDir/.replace", ByteArray(0))
             }
 
-            saveToDownloads(context, "RootToolbox/modules", zipFileName, "application/zip") { out ->
+            saveToDownloads(context, "RootToolkit/modules", zipFileName, "application/zip") { out ->
                 tempZip.inputStream().use { it.copyTo(out) }
             }
-            PrivilegeManager.appendLog("生成强制移除覆盖模块: Download/RootToolbox/modules/$zipFileName")
+            PrivilegeManager.appendLog("生成强制移除覆盖模块: Download/RootToolkit/modules/$zipFileName")
             tempZip.absolutePath
         }
     }
@@ -244,13 +244,13 @@ object AppManagerHelper {
             val safeName = "${app.appName}_${app.versionName}".replace(Regex("[^a-zA-Z0-9._-]"), "_")
             if (app.splitDirs.isEmpty()) {
                 val fileName = "$safeName.apk"
-                saveToDownloads(context, "RootToolbox/apks", fileName, "application/vnd.android.package-archive") { out ->
+                saveToDownloads(context, "RootToolkit/apks", fileName, "application/vnd.android.package-archive") { out ->
                     FileInputStream(baseFile).use { it.copyTo(out) }
                 }
-                "Download/RootToolbox/apks/$fileName"
+                "Download/RootToolkit/apks/$fileName"
             } else {
                 val fileName = "$safeName.apks"
-                saveToDownloads(context, "RootToolbox/apks", fileName, "application/zip") { out ->
+                saveToDownloads(context, "RootToolkit/apks", fileName, "application/zip") { out ->
                     ZipOutputStream(out).use { zos ->
                         addFileToZip(zos, baseFile, "base.apk")
                         app.splitDirs.forEach { splitPath ->
@@ -259,7 +259,7 @@ object AppManagerHelper {
                         }
                     }
                 }
-                "Download/RootToolbox/apks/$fileName (Split APKs)"
+                "Download/RootToolkit/apks/$fileName (Split APKs)"
             }
         }
     }
@@ -286,7 +286,7 @@ object AppManagerHelper {
                     appendLine("name=${app.appName} (Systemized)")
                     appendLine("version=${app.versionName}")
                     appendLine("versionCode=${app.versionCode}")
-                    appendLine("author=RootToolbox")
+                    appendLine("author=RootToolkit")
                     appendLine("description=Convert ${app.packageName} to ${if (asPrivApp) "priv-app" else "system app"} (Android 17 ready)")
                 }
                 addBytesToZip(zos, "module.prop", prop.toByteArray())
@@ -326,10 +326,10 @@ object AppManagerHelper {
                 }
             }
 
-            saveToDownloads(context, "RootToolbox/modules", zipFileName, "application/zip") { out ->
+            saveToDownloads(context, "RootToolkit/modules", zipFileName, "application/zip") { out ->
                 tempZip.inputStream().use { it.copyTo(out) }
             }
-            PrivilegeManager.appendLog("生成系统模块: Download/RootToolbox/modules/$zipFileName")
+            PrivilegeManager.appendLog("生成系统模块: Download/RootToolkit/modules/$zipFileName")
             tempZip.absolutePath
         }
     }
