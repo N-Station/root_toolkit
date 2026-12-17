@@ -37,11 +37,11 @@ class XposedConfigSnapshot(private val values: Map<String, String>) {
 
 /**
  * Hook 进程侧配置读取器。
- * 直接读取 /data/system/root_toolbox_xposed.conf（644 权限），按 lastModified 缓存，
+ * 直接读取 /data/system/root_toolkit_xposed.conf（644 权限），按 lastModified 缓存，
  * 避免 XSharedPreferences 跨版本权限问题且不依赖任何应用层类。
  */
 object XposedConfigReader {
-    const val CONFIG_PATH = "/data/system/root_toolbox_xposed.conf"
+    const val CONFIG_PATH = "/data/system/root_toolkit_xposed.conf"
 
     @Volatile
     private var lastModified: Long = -1L
