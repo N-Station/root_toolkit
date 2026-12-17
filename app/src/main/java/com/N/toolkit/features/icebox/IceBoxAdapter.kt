@@ -1,10 +1,6 @@
 package com.N.toolkit.features.icebox
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
-import android.os.Build
-import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -25,8 +21,6 @@ class IceBoxAdapter(
     private val onLongClick: (AppInfoItem) -> Unit
 ) : ListAdapter<AppInfoItem, IceBoxAdapter.VH>(DIFF) {
 
-    private val iconCache = LruCache<String, Drawable>(64)
-
     class VH(val b: ItemIceboxAppBinding) : RecyclerView.ViewHolder(b.root) {
         var iconJob: Job? = null
     }
@@ -41,18 +35,17 @@ class IceBoxAdapter(
 
         holder.iconJob?.cancel()
         holder.b.ivIcon.tag = item.packageName
-        val cached = iconCache.get(item.packageName)
+        val cached = IceBoxHelper.iconCache[item.packageName]
         if (cached != null) {
             holder.b.ivIcon.setImageDrawable(cached)
         } else {
             holder.b.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
             holder.iconJob = scope.launch {
-                val drawable = withContext(Dispatchers.IO) { loadRealIcon(item) }
-                if (drawable != null) {
-                    iconCache.put(item.packageName, drawable)
-                    if (holder.b.ivIcon.tag == item.packageName) {
-                        holder.b.ivIcon.setImageDrawable(drawable)
-                    }
+                val drawable = withContext(Dispatchers.IO) {
+                    IceBoxHelper.loadRealIcon(context.applicationContext, item)
+                }
+                if (drawable != null && holder.b.ivIcon.tag == item.packageName) {
+                    holder.b.ivIcon.setImageDrawable(drawable)
                 }
             }
         }
@@ -62,35 +55,6 @@ class IceBoxAdapter(
             onLongClick(item)
             true
         }
-    }
-
-    private fun loadRealIcon(item: AppInfoItem): Drawable? {
-        val pm = context.packageManager
-        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-        try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getApplicationInfo(item.packageName, flags)
-            }
-            return info.loadIcon(pm)
-        } catch (_: Exception) {
-        }
-        if (item.sourceDir.isNotEmpty()) {
-            try {
-                @Suppress("DEPRECATION")
-                val pkgInfo = pm.getPackageArchiveInfo(item.sourceDir, 0)
-                val appInfo = pkgInfo?.applicationInfo
-                if (appInfo != null) {
-                    appInfo.sourceDir = item.sourceDir
-                    appInfo.publicSourceDir = item.sourceDir
-                    return appInfo.loadIcon(pm)
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return null
     }
 
     companion object {

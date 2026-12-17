@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +23,16 @@ class DnsFragment : Fragment() {
     private val binding get() = _binding!!
     private var suppressListener = false
 
+    private val dnsPresets = listOf(
+        "Cloudflare" to "1dot1dot1dot1.cloudflare-dns.com",
+        "Quad9" to "dns.quad9.net",
+        "AdGuard" to "dns.adguard-dns.com",
+        "AdGuard 无过滤" to "unfiltered.adguard-dns.com",
+        "Mullvad" to "dns.mullvad.net",
+        "NextDNS" to "dns.nextdns.io",
+        "Google" to "dns.google"
+    )
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentDnsBinding.inflate(inflater, container, false)
         return binding.root
@@ -33,10 +44,19 @@ class DnsFragment : Fragment() {
         binding.swVpnDns.isChecked = ToolboxMonitorService.vpnDnsEnabled.value
         suppressListener = false
 
+        val labels = dnsPresets.map { "${it.first} (${it.second})" }
+        val presetAdapter = ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, labels)
+        binding.actDnsPreset.setAdapter(presetAdapter)
+        binding.actDnsPreset.setOnItemClickListener { _, _, position, _ ->
+            binding.etDnsHost.setText(dnsPresets[position].second)
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             val host = ToolboxKit.readGlobalSetting(ctx, "private_dns_specifier")
             if (_binding != null && host.isNotBlank()) {
                 binding.etDnsHost.setText(host)
+                val idx = dnsPresets.indexOfFirst { it.second.equals(host, ignoreCase = true) }
+                if (idx >= 0) binding.actDnsPreset.setText(labels[idx], false)
             }
         }
 

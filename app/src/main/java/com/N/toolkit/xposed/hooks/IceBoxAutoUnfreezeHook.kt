@@ -45,7 +45,9 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val liveCfg = XposedConfigReader.readSnapshot()
-                        if (!liveCfg.isHookEnabled(HOOK_ID, defaultEnabled)) return
+                        val autoUnfreeze = liveCfg.getBoolean(KEY_AUTO_UNFREEZE_ENABLED, DEFAULT_AUTO_UNFREEZE_ENABLED)
+                        val autoRefreeze = liveCfg.isHookEnabled(HOOK_ID, defaultEnabled)
+                        if (!autoUnfreeze && !autoRefreeze) return
                         if (liveCfg.iceboxPackages.isEmpty()) return
 
                         val targetPkg = extractTargetPackage(param) ?: return
@@ -93,11 +95,14 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
 
         val freezeDelaySec = cfg.getLong(KEY_FREEZE_DELAY_SEC, DEFAULT_FREEZE_DELAY_SEC, min = 10L, max = 3600L)
 
+        val autoUnfreeze = cfg.getBoolean(KEY_AUTO_UNFREEZE_ENABLED, DEFAULT_AUTO_UNFREEZE_ENABLED)
+        val autoRefreeze = cfg.isHookEnabled(HOOK_ID, defaultEnabled)
         if (isAppFrozen(pkg)) {
+            if (!autoUnfreeze) return
             setPackageFrozen(pkg, freeze = false)
             recentUnfreezeTime[pkg] = now
-            scheduleRefreeze(pkg, freezeDelaySec * 1000L)
-        } else if (pendingTasks.containsKey(pkg)) {
+            if (autoRefreeze) scheduleRefreeze(pkg, freezeDelaySec * 1000L)
+        } else if (pendingTasks.containsKey(pkg) && autoRefreeze) {
             recentUnfreezeTime[pkg] = now
             scheduleRefreeze(pkg, freezeDelaySec * 1000L)
         }
@@ -172,6 +177,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
 
     companion object {
         const val HOOK_ID = "icebox_auto_unfreeze"
+        const val KEY_AUTO_UNFREEZE_ENABLED = "hook.$HOOK_ID.auto_unfreeze_enabled"
         const val KEY_FREEZE_DELAY_SEC = "hook.$HOOK_ID.freeze_delay_sec"
         const val KEY_FOREGROUND_RETRY_SEC = "hook.$HOOK_ID.foreground_retry_sec"
         const val KEY_DEBOUNCE_MS = "hook.$HOOK_ID.debounce_ms"
@@ -179,6 +185,7 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         const val DEFAULT_FREEZE_DELAY_SEC = 120L
         const val DEFAULT_FOREGROUND_RETRY_SEC = 60L
         const val DEFAULT_DEBOUNCE_MS = 3000L
+        const val DEFAULT_AUTO_UNFREEZE_ENABLED = true
 
         private const val LOG_PREFIX = "RootToolkit-IceBox:"
 

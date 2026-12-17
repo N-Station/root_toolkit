@@ -26,14 +26,13 @@ class NetworkToolsFragment : Fragment() {
         "time.cloudflare.com",
         "pool.ntp.org",
         "time.google.com",
-        "ntp.f.miui.com"
+        "time.nist.gov"
     )
 
     private val captivePresets = listOf(
         "https://cp.cloudflare.com/generate_204",
-        "https://www.v2ex.com/generate_204",
         "https://connectivitycheck.gstatic.com/generate_204",
-        "https://connect.rom.miui.com/generate_204"
+        "https://clients3.google.com/generate_204"
     )
 
     override fun onCreateView(
