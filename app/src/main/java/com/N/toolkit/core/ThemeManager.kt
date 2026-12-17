@@ -50,7 +50,6 @@ object ThemeManager {
     private var cachedRoundedTypeface: Typeface? = null
     @Volatile
     private var typefaceChecked = false
-    @Volatile
 
     fun isDynamicColorAvailable(): Boolean = DynamicColors.isDynamicColorAvailable()
 
