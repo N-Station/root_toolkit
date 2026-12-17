@@ -95,16 +95,23 @@ object SpringMotion {
         }
     }
 
-    /** 为卡片或按钮附加按压回弹缩放动效 */
+    /**
+     * Pixel Android 17 快速设置磁贴风格按压挤压动效：
+     * 按下轻微非对称挤压（X/Y 弹性张力），松手沿 DampedSpringInterpolator 回弹。
+     */
     @SuppressLint("ClickableViewAccessibility")
-    fun attachPressBounce(view: View, pressedScale: Float = 0.965f) {
+    fun attachPressSquish(
+        view: View,
+        pressedScaleX: Float = 0.96f,
+        pressedScaleY: Float = 0.935f
+    ) {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.animate().cancel()
                     v.animate()
-                        .scaleX(pressedScale)
-                        .scaleY(pressedScale)
+                        .scaleX(pressedScaleX)
+                        .scaleY(pressedScaleY)
                         .setDuration(105L)
                         .setInterpolator(EMPHASIZED_DECELERATE)
                         .start()
@@ -121,6 +128,11 @@ object SpringMotion {
             }
             false
         }
+    }
+
+    /** 兼容既有调用：为按钮或卡片附加按压回弹动效 */
+    fun attachPressBounce(view: View, pressedScale: Float = 0.96f) {
+        attachPressSquish(view, pressedScaleX = pressedScale, pressedScaleY = (pressedScale - 0.015f).coerceAtLeast(0.88f))
     }
 
     /** 切换面板内容时的轻盈淡入+微位移上浮 */

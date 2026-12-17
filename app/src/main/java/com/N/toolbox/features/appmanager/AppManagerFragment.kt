@@ -1,18 +1,32 @@
 package com.N.toolbox.features.appmanager
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.tabs.TabLayout
+import com.N.toolbox.R
 import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
+import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentAppManagerBinding
+import com.N.toolbox.ui.SpringMotion
 import kotlinx.coroutines.launch
 
 class AppManagerFragment : Fragment() {
@@ -32,8 +46,22 @@ class AppManagerFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val ctx = requireContext()
+        ThemeManager.applyExpressiveTypography(binding.root)
+
+        binding.etSearch.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(16).toFloat()
+            setColor(
+                ThemeManager.resolveColor(
+                    ctx,
+                    com.google.android.material.R.attr.colorSurfaceContainerHigh
+                )
+            )
+        }
+
         appSelector = ToolboxKit.setupAppSelector(
-            context = requireContext(),
+            context = ctx,
             scope = viewLifecycleOwner.lifecycleScope,
             recyclerView = binding.recyclerApps,
             searchInput = binding.etSearch,
@@ -47,46 +75,184 @@ class AppManagerFragment : Fragment() {
                 }
             }
         ) { app ->
-            showAppActionDialog(app)
+            showAppActionSheet(app)
         }
 
-        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                currentTab = tab.position
-                appSelector.refilter()
-            }
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
+        binding.segAppTabs.setTabs(listOf("用户", "系统", "冻结", "全部"), 0) { idx ->
+            currentTab = idx
+            appSelector.refilter()
+        }
     }
 
     private fun reloadApps() {
         appSelector.reload()
     }
 
-    private fun showAppActionDialog(app: AppInfoItem) {
-        val actions = arrayOf(
-            if (app.isEnabled) "冻结" else "解冻",
-            if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)",
-            "卸载应用",
-            "提取 APK 到下载目录",
-            "生成系统应用模块 (priv-app)",
-            "生成系统应用模块 (system/app)"
+    private data class SheetAction(
+        val label: String,
+        @DrawableRes val iconRes: Int,
+        val isDanger: Boolean = false,
+        val onClick: () -> Unit
+    )
+
+    /** 原生 MD3E 28dp 顶部圆角 BottomSheetDialog（拖条 + 真实图标 + 圆底图标操作项） */
+    private fun showAppActionSheet(app: AppInfoItem) {
+        val ctx = requireContext()
+        val dialog = BottomSheetDialog(ctx)
+
+        val surfaceBg = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorSurfaceContainerLow)
+        val onSurface = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnSurface)
+        val onSurfaceVar = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnSurfaceVariant)
+        val primaryContainer = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorPrimaryContainer)
+        val onPrimaryContainer = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorOnPrimaryContainer)
+        val errorColor = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorError, 0xFFB3261E.toInt())
+        val errorContainer = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorErrorContainer, 0xFFF9DEDC.toInt())
+        val itemSurface = ThemeManager.resolveColor(ctx, com.google.android.material.R.attr.colorSurfaceContainer)
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val r = dp(28).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(surfaceBg)
+            }
+        }
+
+        // 顶部拖动条
+        val handle = View(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(2).toFloat()
+                setColor(onSurfaceVar)
+                alpha = 90
+            }
+        }
+        root.addView(handle)
+
+        // 应用信息头（真实图标 + 名称 + 包名）
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(14))
+        }
+        val ivIcon = ImageView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            val drawable = runCatching { ctx.packageManager.getApplicationIcon(app.packageName) }.getOrNull()
+            if (drawable != null) setImageDrawable(drawable) else setImageResource(R.drawable.ic_tool_apps)
+        }
+        val titleCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(14)
+            }
+        }
+        val tvName = TextView(ctx).apply {
+            text = app.appName
+            setTextColor(onSurface)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            paint.isFakeBoldText = true
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            ThemeManager.styleTextView(this)
+        }
+        val tvPkg = TextView(ctx).apply {
+            text = app.packageName
+            setTextColor(onSurfaceVar)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            ThemeManager.styleTextView(this)
+        }
+        titleCol.addView(tvName)
+        titleCol.addView(tvPkg)
+        header.addView(ivIcon)
+        header.addView(titleCol)
+        root.addView(header)
+
+        val actions = listOf(
+            SheetAction(if (app.isEnabled) "冻结应用" else "解冻应用", R.drawable.ic_tool_apps) {
+                runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) }
+            },
+            SheetAction(if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)", R.drawable.ic_tool_scheduler) {
+                runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) }
+            },
+            SheetAction("提取 APK 到下载目录", R.drawable.ic_tool_partition) {
+                extractApk(app)
+            },
+            SheetAction("生成系统应用模块 (priv-app)", R.drawable.ic_tool_misc) {
+                buildSystemModule(app, asPrivApp = true)
+            },
+            SheetAction("生成系统应用模块 (system/app)", R.drawable.ic_tool_misc) {
+                buildSystemModule(app, asPrivApp = false)
+            },
+            SheetAction("卸载应用", R.drawable.ic_tool_misc, isDanger = true) {
+                confirmAndUninstall(app)
+            }
         )
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("${app.appName}\n${app.packageName}")
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) }
-                    1 -> runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) }
-                    2 -> confirmAndUninstall(app)
-                    3 -> extractApk(app)
-                    4 -> buildSystemModule(app, asPrivApp = true)
-                    5 -> buildSystemModule(app, asPrivApp = false)
+
+        actions.forEachIndexed { idx, act ->
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) topMargin = dp(8)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(if (act.isDanger) errorContainer else itemSurface)
                 }
             }
-            .setNegativeButton("取消", null)
-            .show()
+            val iconCircle = FrameLayout(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (act.isDanger) errorColor else primaryContainer)
+                }
+            }
+            val iv = ImageView(ctx).apply {
+                setImageResource(act.iconRes)
+                imageTintList = ColorStateList.valueOf(if (act.isDanger) Color.WHITE else onPrimaryContainer)
+                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+            }
+            iconCircle.addView(iv)
+
+            val tv = TextView(ctx).apply {
+                text = act.label
+                setTextColor(if (act.isDanger) errorColor else onSurface)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                paint.isFakeBoldText = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12)
+                }
+                ThemeManager.styleTextView(this)
+            }
+            row.addView(iconCircle)
+            row.addView(tv)
+            SpringMotion.attachPressSquish(row, 0.97f, 0.95f)
+            row.setOnClickListener { v ->
+                SpringMotion.haptic(v)
+                dialog.dismiss()
+                act.onClick()
+            }
+            root.addView(row)
+        }
+
+        dialog.setContentView(root)
+        (root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+        dialog.show()
     }
 
     private fun confirmAndUninstall(app: AppInfoItem) {
@@ -204,6 +370,9 @@ class AppManagerFragment : Fragment() {
             toast("模块已保存至 Download/RootToolbox/modules/")
         }
     }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     private fun toast(msg: String) {
         Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()

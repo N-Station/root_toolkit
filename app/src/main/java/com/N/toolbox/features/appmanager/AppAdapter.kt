@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.N.toolbox.databinding.ItemAppBinding
+import com.N.toolbox.ui.SpringMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,7 +62,8 @@ class AppAdapter(
             }
         }
 
-        holder.b.root.setOnClickListener { onClick(item) }
+        SpringMotion.attachPressSquish(holder.b.root, 0.97f, 0.95f)
+        holder.b.root.setOnClickListener { v -> SpringMotion.haptic(v); onClick(item) }
     }
 
     private fun loadIconCompat(item: AppInfoItem): Drawable? {

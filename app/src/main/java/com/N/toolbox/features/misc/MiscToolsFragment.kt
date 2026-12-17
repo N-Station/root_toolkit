@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.N.toolbox.R
 import com.N.toolbox.core.ToolboxKit
+import com.N.toolbox.ui.SpringMotion
 import com.N.toolbox.databinding.FragmentMiscToolsBinding
 import kotlinx.coroutines.launch
 
@@ -92,13 +93,15 @@ class MiscToolsFragment : Fragment() {
         binding.btnApplyTelephony.setOnClickListener { applyTelephonyProps() }
         binding.btnResetTelephony.setOnClickListener { resetTelephonyProps() }
 
-        binding.swKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
+        binding.swKeepScreenOn.setOnCheckedChangeListener { v, isChecked ->
             if (suppressKeepScreenOnListener) return@setOnCheckedChangeListener
+            SpringMotion.haptic(v)
             toggleKeepScreenOn(isChecked)
         }
 
-        binding.swWirelessAdb.setOnCheckedChangeListener { _, isChecked ->
+        binding.swWirelessAdb.setOnCheckedChangeListener { v, isChecked ->
             if (suppressWirelessAdbListener) return@setOnCheckedChangeListener
+            SpringMotion.haptic(v)
             toggleWirelessAdb(isChecked)
         }
     }

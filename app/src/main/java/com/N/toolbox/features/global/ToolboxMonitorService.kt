@@ -245,25 +245,38 @@ class ToolboxMonitorService : Service() {
 
     private fun maybeAlertHighTemp(tempC: Float, now: Long) {
         if (!BatterySessionStore.isTempAlertEnabled(this)) return
-        val threshold = BatterySessionStore.getTempAlertThreshold(this)
-        if (tempC >= threshold && now - lastTempAlertTs >= 600_000L) {
-            lastTempAlertTs = now
-            val intent = Intent(this, MainActivity::class.java)
-            val pi = PendingIntent.getActivity(
-                this,
-                1,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notif = Notification.Builder(this, ALERT_CHANNEL_ID)
-                .setContentTitle(String.format(Locale.US, "电池高温提醒：%.1f ℃", tempC))
-                .setContentText(String.format(Locale.US, "已超过设定阈值 %.0f ℃，建议降低负载或暂停快充", threshold))
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setAutoCancel(true)
-                .setContentIntent(pi)
-                .build()
-            nm.notify(ALERT_NOTIFY_ID, notif)
+        if (now - lastTempAlertTs < 600_000L) return
+        val lowTh = BatterySessionStore.getTempAlertLowThreshold(this)
+        val highTh = BatterySessionStore.getTempAlertThreshold(this)
+        val title: String
+        val text: String
+        when {
+            tempC >= highTh -> {
+                title = String.format(Locale.US, "电池高温提醒：%.1f ℃", tempC)
+                text = String.format(Locale.US, "已超过设定高温阈值 %.1f ℃，建议降低负载或暂停快充", highTh)
+            }
+            tempC <= lowTh -> {
+                title = String.format(Locale.US, "电池低温提醒：%.1f ℃", tempC)
+                text = String.format(Locale.US, "已低于设定低温阈值 %.1f ℃，低温环境建议避免大功率快充", lowTh)
+            }
+            else -> return
         }
+        lastTempAlertTs = now
+        val intent = Intent(this, MainActivity::class.java)
+        val pi = PendingIntent.getActivity(
+            this,
+            1,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = Notification.Builder(this, ALERT_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(ALERT_NOTIFY_ID, notif)
     }
 
     private fun startForegroundAppLoopIfInteractive() {

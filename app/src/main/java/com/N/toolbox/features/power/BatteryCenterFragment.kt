@@ -1,15 +1,21 @@
 package com.N.toolbox.features.power
 
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.material.slider.RangeSlider
+import kotlin.math.roundToInt
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.N.toolbox.core.BatterySnapshot
@@ -53,6 +59,7 @@ class BatteryCenterFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         applyNumericStyle()
+        prefillFromStickyBroadcast()
         setupTabs()
         setupOverviewControls()
         setupCurvesControls()
@@ -83,8 +90,39 @@ class BatteryCenterFragment : Fragment() {
             binding.tvHealthMain,
             binding.tvBriefScore,
             binding.tvOverview24hDelta,
-            binding.tvLivePowerVolt
+            binding.tvLivePowerVolt,
+            binding.tvTempLowValue,
+            binding.tvTempHighValue
         ).forEach { ThemeManager.styleTextView(it, tabularNumbers = true) }
+    }
+
+    private fun prefillFromStickyBroadcast() {
+        val ctx = context ?: return
+        val intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val levelRaw = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (levelRaw < 0) return
+        val level = (levelRaw * 100 / scale).coerceIn(0, 100)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        val tempC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+        val tech = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY).orEmpty().ifBlank { "Li-ion" }
+
+        binding.batteryRingView.setState(level, isCharging)
+        binding.tvOverviewStatus.text = when {
+            isFull -> "已充满电"
+            isCharging -> "充电中"
+            else -> "放电中"
+        }
+        binding.tvOverviewSpeed.text = "${if (isCharging) "充电中" else "正常放电"} · $tech"
+        if (tempC > 0f) {
+            binding.tvLiveTemp.text = String.format(Locale.US, "%.1f ℃", tempC)
+        }
+        if (voltageMv > 0) {
+            binding.tvLivePowerVolt.text = String.format(Locale.US, "-- W · %d mV", voltageMv)
+        }
     }
 
     private fun setupTabs() {
@@ -107,30 +145,114 @@ class BatteryCenterFragment : Fragment() {
 
     private fun setupOverviewControls() {
         val ctx = requireContext()
-        binding.switchTempAlert.isChecked = BatterySessionStore.isTempAlertEnabled(ctx)
-        updateThresholdButtonText()
+        val enabled = BatterySessionStore.isTempAlertEnabled(ctx)
+        val low = snapHalfDegree(BatterySessionStore.getTempAlertLowThreshold(ctx)).coerceIn(10.0f, 49.0f)
+        val high = snapHalfDegree(BatterySessionStore.getTempAlertThreshold(ctx)).coerceIn(low + 1.0f, 50.0f)
 
-        binding.switchTempAlert.setOnCheckedChangeListener { _, checked ->
+        binding.switchTempAlert.isChecked = enabled
+        binding.tempRangeControls.alpha = if (enabled) 1f else 0.55f
+        binding.sliderTempRange.setMinSeparationValue(1.0f)
+        binding.sliderTempRange.values = listOf(low, high)
+        updateTempRangeLabels(low, high)
+
+        binding.switchTempAlert.setOnCheckedChangeListener { v, checked ->
+            SpringMotion.haptic(v)
             BatterySessionStore.setTempAlertEnabled(requireContext(), checked)
+            binding.tempRangeControls.animate().alpha(if (checked) 1f else 0.55f).setDuration(180L).start()
         }
 
-        SpringMotion.attachPressBounce(binding.btnTempThreshold, 0.94f)
-        binding.btnTempThreshold.setOnClickListener {
-            val presets = arrayOf("38 ℃", "40 ℃", "42 ℃", "45 ℃")
-            val values = floatArrayOf(38f, 40f, 42f, 45f)
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("高温提醒阈值")
-                .setItems(presets) { _, which ->
-                    BatterySessionStore.setTempAlertThreshold(requireContext(), values[which])
-                    updateThresholdButtonText()
+        binding.sliderTempRange.addOnChangeListener { slider, _, _ ->
+            val vals = slider.values
+            if (vals.size >= 2) {
+                updateTempRangeLabels(vals[0], vals[1])
+            }
+        }
+        binding.sliderTempRange.addOnSliderTouchListener(object : RangeSlider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: RangeSlider) {}
+            override fun onStopTrackingTouch(slider: RangeSlider) {
+                val vals = slider.values
+                if (vals.size >= 2) {
+                    SpringMotion.haptic(slider)
+                    BatterySessionStore.setTempAlertRange(requireContext(), vals[0], vals[1])
+                    updateTempRangeLabels(vals[0], vals[1])
                 }
-                .show()
+            }
+        })
+
+        SpringMotion.attachPressSquish(binding.tvTempLowValue)
+        SpringMotion.attachPressSquish(binding.tvTempHighValue)
+        binding.tvTempLowValue.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            showTempExactInputDialog(isHigh = false)
+        }
+        binding.tvTempHighValue.setOnClickListener { v ->
+            SpringMotion.haptic(v)
+            showTempExactInputDialog(isHigh = true)
         }
     }
 
-    private fun updateThresholdButtonText() {
-        val th = BatterySessionStore.getTempAlertThreshold(requireContext())
-        binding.btnTempThreshold.text = String.format(Locale.US, "%.0f ℃", th)
+    private fun snapHalfDegree(value: Float): Float = (value * 2f).roundToInt() / 2f
+
+    private fun updateTempRangeLabels(lowC: Float, highC: Float) {
+        binding.tvTempLowValue.text = String.format(Locale.US, "低温 %.1f ℃", lowC)
+        binding.tvTempHighValue.text = String.format(Locale.US, "高温 %.1f ℃", highC)
+    }
+
+    private fun showTempExactInputDialog(isHigh: Boolean) {
+        val ctx = requireContext()
+        val vals = binding.sliderTempRange.values
+        val curLow = vals.getOrElse(0) { BatterySessionStore.getTempAlertLowThreshold(ctx) }
+        val curHigh = vals.getOrElse(1) { BatterySessionStore.getTempAlertThreshold(ctx) }
+        val currentVal = if (isHigh) curHigh else curLow
+
+        val dp = resources.displayMetrics.density
+        val container = FrameLayout(ctx).apply {
+            setPadding((22 * dp).toInt(), (10 * dp).toInt(), (22 * dp).toInt(), (4 * dp).toInt())
+        }
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(String.format(Locale.US, "%.1f", currentVal))
+            setSelection(text.length)
+            hint = if (isHigh) "11.0 ~ 50.0 ℃" else "10.0 ~ 49.0 ℃"
+        }
+        ThemeManager.styleTextView(input, tabularNumbers = true)
+        container.addView(input)
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(if (isHigh) "精确输入高温阈值 (℃)" else "精确输入低温阈值 (℃)")
+            .setMessage("范围 10.0 ~ 50.0 ℃（步进 0.5 ℃），且高温须高于低温至少 1.0 ℃")
+            .setView(container)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确定") { _, _ ->
+                val raw = input.text.toString().trim().toFloatOrNull()
+                if (raw == null || raw < 10.0f || raw > 50.0f) {
+                    Toast.makeText(ctx, "请输入 10.0 ~ 50.0 之间的有效温度", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val snapped = snapHalfDegree(raw).coerceIn(10.0f, 50.0f)
+                val newLow: Float
+                val newHigh: Float
+                if (isHigh) {
+                    if (snapped < curLow + 1.0f) {
+                        Toast.makeText(ctx, String.format(Locale.US, "高温阈值须不低于 %.1f ℃", curLow + 1.0f), Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    newLow = curLow
+                    newHigh = snapped
+                } else {
+                    if (snapped > curHigh - 1.0f) {
+                        Toast.makeText(ctx, String.format(Locale.US, "低温阈值须不高于 %.1f ℃", curHigh - 1.0f), Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    newLow = snapped
+                    newHigh = curHigh
+                }
+                binding.sliderTempRange.values = listOf(newLow, newHigh)
+                updateTempRangeLabels(newLow, newHigh)
+                BatterySessionStore.setTempAlertRange(ctx, newLow, newHigh)
+                SpringMotion.haptic(binding.sliderTempRange)
+            }
+            .show()
     }
 
     private fun setupCurvesControls() {

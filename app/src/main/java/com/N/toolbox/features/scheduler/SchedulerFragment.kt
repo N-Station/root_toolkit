@@ -14,6 +14,7 @@ import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.ToolboxKit
 import com.N.toolbox.databinding.FragmentSchedulerBinding
 import com.N.toolbox.features.global.ToolboxMonitorService
+import com.N.toolbox.ui.SpringMotion
 import kotlinx.coroutines.launch
 
 class SchedulerFragment : Fragment() {
@@ -37,17 +38,24 @@ class SchedulerFragment : Fragment() {
         binding.swBuiltInScheduler.isChecked = SchedulerEngine.isBuiltInEnabled(ctx)
         suppressSwitch = false
 
-        binding.swBuiltInScheduler.setOnCheckedChangeListener { _, isChecked ->
+        binding.swBuiltInScheduler.setOnCheckedChangeListener { v, isChecked ->
             if (!suppressSwitch) {
+                SpringMotion.haptic(v)
                 SchedulerEngine.setBuiltInEnabled(ctx, isChecked)
                 updateSchedulerControlsVisibility()
             }
         }
 
-        binding.btnModePowersave.setOnClickListener { switchMode(SchedulerMode.POWERSAVE) }
-        binding.btnModeBalance.setOnClickListener { switchMode(SchedulerMode.BALANCE) }
-        binding.btnModePerformance.setOnClickListener { switchMode(SchedulerMode.PERFORMANCE) }
-        binding.btnModeFast.setOnClickListener { switchMode(SchedulerMode.FAST) }
+        val modeOrder = listOf(
+            SchedulerMode.POWERSAVE,
+            SchedulerMode.BALANCE,
+            SchedulerMode.PERFORMANCE,
+            SchedulerMode.FAST
+        )
+        val initialIdx = modeOrder.indexOf(SchedulerEngine.getLastAppliedMode(ctx)).coerceAtLeast(1)
+        binding.segSchedulerMode.setTabs(listOf("省电", "均衡", "性能", "极速"), initialIdx) { idx ->
+            switchMode(modeOrder[idx])
+        }
 
         binding.btnConfigModeFreq.setOnClickListener { showModeFreqConfigurator() }
         binding.btnManualMode.setOnClickListener { showManualClusterSelector() }
@@ -84,10 +92,7 @@ class SchedulerFragment : Fragment() {
         val externalReady = lastScan.hasUperf || lastScan.hasPowerCfg
         val builtInReady = SchedulerEngine.isBuiltInEnabled(requireContext())
         val enabled = externalReady || builtInReady
-        binding.btnModePowersave.isEnabled = enabled
-        binding.btnModeBalance.isEnabled = enabled
-        binding.btnModePerformance.isEnabled = enabled
-        binding.btnModeFast.isEnabled = enabled
+        binding.segSchedulerMode.setSegmentsEnabled(enabled)
         binding.btnConfigModeFreq.visibility = if (!externalReady && builtInReady) View.VISIBLE else View.GONE
     }
 

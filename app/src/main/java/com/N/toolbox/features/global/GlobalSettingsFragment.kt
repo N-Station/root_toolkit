@@ -59,8 +59,9 @@ class GlobalSettingsFragment : Fragment() {
         binding.swVpnDns.isChecked = ToolboxMonitorService.vpnDnsEnabled.value
         suppressListeners = false
 
-        binding.swPerfOverlay.setOnCheckedChangeListener { _, isChecked ->
+        binding.swPerfOverlay.setOnCheckedChangeListener { v, isChecked ->
             if (suppressListeners) return@setOnCheckedChangeListener
+            SpringMotion.haptic(v)
             if (isChecked) {
                 viewLifecycleOwner.lifecycleScope.launch {
                     val granted = ToolboxKit.ensureOverlayPermission(ctx)
@@ -81,8 +82,9 @@ class GlobalSettingsFragment : Fragment() {
             }
         }
 
-        val metricListener = { _: View, _: Boolean ->
+        val metricListener = { v: View, _: Boolean ->
             if (!suppressListeners) {
+                SpringMotion.haptic(v)
                 PerfStatsHolder.updateConfig(
                     ctx,
                     OverlayConfig(
@@ -99,14 +101,16 @@ class GlobalSettingsFragment : Fragment() {
         binding.swShowGpu.setOnCheckedChangeListener(metricListener)
         binding.swShowPower.setOnCheckedChangeListener(metricListener)
 
-        binding.swSilentNotify.setOnCheckedChangeListener { _, isChecked ->
+        binding.swSilentNotify.setOnCheckedChangeListener { v, isChecked ->
             if (!suppressListeners) {
+                SpringMotion.haptic(v)
                 ToolboxMonitorService.setSilentNotifyEnabled(ctx, isChecked)
             }
         }
 
-        binding.swVpnDns.setOnCheckedChangeListener { _, isChecked ->
+        binding.swVpnDns.setOnCheckedChangeListener { v, isChecked ->
             if (suppressListeners) return@setOnCheckedChangeListener
+            SpringMotion.haptic(v)
             if (isChecked && PrivilegeManager.state.value.mode.level < PrivilegeMode.ADB.level) {
                 suppressListeners = true
                 binding.swVpnDns.isChecked = false

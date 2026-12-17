@@ -4,6 +4,7 @@ import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -71,20 +72,21 @@ class FloatingPillNavView @JvmOverloads constructor(
     init {
         radius = dp(30).toFloat()
         strokeWidth = 0
-        cardElevation = dp(8).toFloat()
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        cardElevation = dp(if (isDark) 8 else 12).toFloat()
         useCompatPadding = false
         preventCornerOverlap = false
         setCardBackgroundColor(
             ThemeManager.resolveColor(
                 context,
                 com.google.android.material.R.attr.colorSurfaceContainerHigh,
-                0xFF282B32.toInt()
+                0xFF2B313E.toInt()
             )
         )
-        // CustomLand 柔和胶囊阴影：ambient 6% Black, spot 12% Black（消除浅色模式生硬矩形光晕）
+        // 浅色模式增强 CircleShape 柔和投影（ambient 14% / spot 24%），深色模式柔和深度，零矩形灰斑
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            outlineAmbientShadowColor = 0x0F000000
-            outlineSpotShadowColor = 0x1F000000
+            outlineAmbientShadowColor = if (isDark) 0x1A000000 else 0x24000000
+            outlineSpotShadowColor = if (isDark) 0x33000000 else 0x3D000000
         }
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }

@@ -77,6 +77,7 @@ object BatterySessionStore {
     private const val PREFS_NAME = "battery_power_prefs"
     const val KEY_TEMP_ALERT_ENABLED = "temp_alert_enabled"
     const val KEY_TEMP_ALERT_THRESHOLD = "temp_alert_threshold"
+    const val KEY_TEMP_ALERT_LOW = "temp_alert_low_threshold"
 
     private const val MAX_RETENTION_MS = 7L * 24L * 3600_000L
     private const val MAX_SAMPLES = 1200
@@ -122,11 +123,34 @@ object BatterySessionStore {
     fun getTempAlertThreshold(context: Context): Float =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getFloat(KEY_TEMP_ALERT_THRESHOLD, 40.0f)
+            .coerceIn(11.0f, 50.0f)
 
     fun setTempAlertThreshold(context: Context, thresholdC: Float) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putFloat(KEY_TEMP_ALERT_THRESHOLD, thresholdC.coerceIn(32f, 55f))
+            .putFloat(KEY_TEMP_ALERT_THRESHOLD, thresholdC.coerceIn(11.0f, 50.0f))
+            .commit()
+    }
+
+    fun getTempAlertLowThreshold(context: Context): Float =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_TEMP_ALERT_LOW, 15.0f)
+            .coerceIn(10.0f, 49.0f)
+
+    fun setTempAlertLowThreshold(context: Context, thresholdC: Float) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(KEY_TEMP_ALERT_LOW, thresholdC.coerceIn(10.0f, 49.0f))
+            .commit()
+    }
+
+    fun setTempAlertRange(context: Context, lowC: Float, highC: Float) {
+        val safeLow = lowC.coerceIn(10.0f, 49.0f)
+        val safeHigh = highC.coerceIn(safeLow + 1.0f, 50.0f)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(KEY_TEMP_ALERT_LOW, safeLow)
+            .putFloat(KEY_TEMP_ALERT_THRESHOLD, safeHigh)
             .commit()
     }
 
