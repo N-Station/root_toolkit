@@ -191,7 +191,7 @@ class AppManagerFragment : Fragment() {
         if (PrivilegeManager.state.value.mode == PrivilegeMode.ROOT) {
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(title)
-                .setMessage("模块已保存至 Download/RootToolbox/modules/，是否立即通过 Root 刷入？")
+                .setMessage("模块已保存至 Download/RootToolkit/modules/，是否立即通过 Root 刷入？")
                 .setPositiveButton("立即刷入") { _, _ ->
                     viewLifecycleOwner.lifecycleScope.launch {
                         val res = AppManagerHelper.flashModuleViaRoot(cacheZipPath)
@@ -201,7 +201,7 @@ class AppManagerFragment : Fragment() {
                 .setNegativeButton("仅保存", null)
                 .show()
         } else {
-            toast("模块已保存至 Download/RootToolbox/modules/")
+            toast("模块已保存至 Download/RootToolkit/modules/")
         }
     }
 
