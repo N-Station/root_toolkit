@@ -438,4 +438,9 @@ object PrivilegeManager {
         }
         _logs.value = logBuffer.toList()
     }
+
+    fun clearLogs() {
+        logBuffer.clear()
+        _logs.value = emptyList()
+    }
 }

@@ -3,25 +3,24 @@ package com.N.toolbox.ui
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.Interpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import com.N.toolbox.core.ThemeManager
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 轻量级 MD3 Expressive 弹性物理动效工具（零第三方依赖）
- * 对齐 CustomLand 弹簧物理参数：
- * - 展开/选中弹性：dampingRatio = 0.62f, stiffness = 380f
- * - 收起/退出弹性：dampingRatio = 0.75f, stiffness = 420f
+ * 轻量级 MD3 Expressive 弹性物理动效与统一触感工具（零第三方依赖）
  */
 object SpringMotion {
     val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f)
-    val EMPHASIZED_ACCELERATE = PathInterpolator(0.3f, 0.0f, 0.8f, 1.5f.coerceAtMost(0.15f))
+    val EMPHASIZED_ACCELERATE = PathInterpolator(0.3f, 0.0f, 0.8f, 0.15f)
     val SPRING_OVERSHOOT = OvershootInterpolator(1.35f)
 
     /** CustomLand 主交互弹簧：spring(dampingRatio = 0.62f, stiffness = 380f) */
@@ -40,10 +39,17 @@ object SpringMotion {
         durationSeconds = EXIT_SPRING_DURATION_MS / 1000f
     )
 
-    /** 颜色状态切换默认时长（对齐 Compose animateColorAsState 视觉节奏） */
+    /** 颜色状态切换默认时长 */
     const val COLOR_TRANSITION_DURATION_MS = 220L
 
     private val argbEvaluator = ArgbEvaluator()
+
+    /** 统一触感反馈收口（遵循全局设置中的触感反馈总开关） */
+    fun haptic(view: View?, feedbackConstant: Int = HapticFeedbackConstants.CLOCK_TICK) {
+        if (view == null) return
+        if (!ThemeManager.isHapticEnabled(view.context)) return
+        view.performHapticFeedback(feedbackConstant)
+    }
 
     /**
      * 精确解析解阻尼谐振子插值器（用于 1:1 还原 Compose spring(dampingRatio, stiffness) 物理曲线）
@@ -89,7 +95,7 @@ object SpringMotion {
         }
     }
 
-    /** 为卡片或按钮附加按压回弹缩放动效（松手采用 CustomLand 0.62/380 弹簧曲线） */
+    /** 为卡片或按钮附加按压回弹缩放动效 */
     @SuppressLint("ClickableViewAccessibility")
     fun attachPressBounce(view: View, pressedScale: Float = 0.965f) {
         view.setOnTouchListener { v, event ->

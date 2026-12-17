@@ -200,7 +200,7 @@ class FloatingPillNavView @JvmOverloads constructor(
             itemBox.addView(icon)
             itemBox.addView(labelClip)
             SpringMotion.attachPressBounce(itemBox, 0.94f)
-            itemBox.setOnClickListener { selectTab(tab.id, animate = true, notify = true) }
+            itemBox.setOnClickListener { SpringMotion.haptic(it); selectTab(tab.id, animate = true, notify = true) }
 
             row.addView(itemBox)
             holders.add(

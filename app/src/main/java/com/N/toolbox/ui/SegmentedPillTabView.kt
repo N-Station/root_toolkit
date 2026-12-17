@@ -76,7 +76,7 @@ class SegmentedPillTabView @JvmOverloads constructor(
                 layoutParams = LayoutParams(0, itemH, 1f)
                 ThemeManager.styleTextView(this)
                 SpringMotion.attachPressBounce(this, 0.96f)
-                setOnClickListener { selectIndex(idx, animate = true, notify = true) }
+                setOnClickListener { SpringMotion.haptic(it); selectIndex(idx, animate = true, notify = true) }
             }
             addView(tv)
             tabs.add(tv)

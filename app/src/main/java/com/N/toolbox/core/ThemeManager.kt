@@ -22,13 +22,14 @@ data class ThemePaletteOption(
 )
 
 /**
- * MD3 Expressive 主题、动态取色、深浅色与字体管理（对齐 CustomLand 7 色阶体系）
+ * MD3 Expressive 主题、动态取色、深浅色、触感总开关与字体管理（对齐 CustomLand 7 色阶体系）
  */
 object ThemeManager {
     private const val PREFS = "md3e_theme_prefs"
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_NIGHT_MODE = "night_mode"
     private const val KEY_PALETTE_INDEX = "palette_index"
+    private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
 
     const val NIGHT_FOLLOW_SYSTEM = 0
     const val NIGHT_LIGHT = 1
@@ -48,6 +49,26 @@ object ThemeManager {
     private var cachedRoundedTypeface: Typeface? = null
     @Volatile
     private var typefaceChecked = false
+    @Volatile
+    private var cachedHapticEnabled: Boolean? = null
+
+    fun isHapticEnabled(context: Context): Boolean {
+        cachedHapticEnabled?.let { return it }
+        val enabled = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HAPTIC_ENABLED, true)
+        cachedHapticEnabled = enabled
+        return enabled
+    }
+
+    fun setHapticEnabled(context: Context, enabled: Boolean) {
+        cachedHapticEnabled = enabled
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAPTIC_ENABLED, enabled)
+            .apply()
+    }
 
     fun isDynamicColorAvailable(): Boolean = DynamicColors.isDynamicColorAvailable()
 

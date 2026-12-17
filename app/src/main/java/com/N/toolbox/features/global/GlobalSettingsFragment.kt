@@ -175,9 +175,16 @@ class GlobalSettingsFragment : Fragment() {
         binding.swDynamicColor.isChecked = dynamicOn
         binding.paletteRow.visibility = if (dynamicOn) View.GONE else View.VISIBLE
 
-        binding.swDynamicColor.setOnCheckedChangeListener { _, isChecked ->
+        binding.swDynamicColor.setOnCheckedChangeListener { v, isChecked ->
+            SpringMotion.haptic(v)
             ThemeManager.setDynamicColorEnabled(ctx, isChecked)
             activity?.recreate()
+        }
+
+        binding.swHapticFeedback.isChecked = ThemeManager.isHapticEnabled(ctx)
+        binding.swHapticFeedback.setOnCheckedChangeListener { v, isChecked ->
+            ThemeManager.setHapticEnabled(ctx, isChecked)
+            if (isChecked) SpringMotion.haptic(v)
         }
 
         val initialNightIdx = when (ThemeManager.getNightModeSetting(ctx)) {
@@ -234,7 +241,8 @@ class GlobalSettingsFragment : Fragment() {
                 wrap.addView(check)
             }
             SpringMotion.attachPressBounce(wrap, 0.88f)
-            wrap.setOnClickListener {
+            wrap.setOnClickListener { v ->
+                SpringMotion.haptic(v)
                 if (option.index != ThemeManager.getPaletteIndex(ctx)) {
                     ThemeManager.setPaletteIndex(ctx, option.index)
                     activity?.recreate()

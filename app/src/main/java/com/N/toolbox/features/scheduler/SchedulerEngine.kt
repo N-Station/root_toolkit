@@ -45,6 +45,13 @@ object SchedulerEngine {
     private const val PREFS = "scheduler_engine_prefs"
     private const val KEY_BUILTIN_ENABLED = "builtin_scheduler_enabled"
     private const val KEY_APP_RULES = "app_scene_rules"
+    private const val KEY_LAST_MODE = "last_applied_mode"
+
+    fun getLastAppliedMode(context: Context): SchedulerMode {
+        val key = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_MODE, SchedulerMode.DEFAULT.key) ?: SchedulerMode.DEFAULT.key
+        return SchedulerMode.fromKey(key)
+    }
 
     fun isBuiltInEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -218,6 +225,13 @@ object SchedulerEngine {
         val powerMode = if (mode == SchedulerMode.POWERSAVE) "1" else "0"
         cmds += "cmd power set-mode $powerMode"
 
-        return ToolboxKit.execShell(cmds.joinToString("; ")).success
+        val ok = ToolboxKit.execShell(cmds.joinToString("; ")).success
+        if (ok) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_MODE, mode.key)
+                .apply()
+        }
+        return ok
     }
 }

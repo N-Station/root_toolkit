@@ -3,6 +3,7 @@ package com.N.toolbox.ui
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.graphics.Outline
 import android.os.Build
@@ -26,6 +27,7 @@ import com.N.toolbox.core.PrivilegeManager
 import com.N.toolbox.core.PrivilegeMode
 import com.N.toolbox.core.ThemeManager
 import com.N.toolbox.databinding.ActivityMainBinding
+import com.N.toolbox.features.global.GlobalSettingsFragment
 import com.N.toolbox.features.global.ToolboxMonitorService
 import com.N.toolbox.features.perf.PerfStatsHolder
 import kotlinx.coroutines.launch
@@ -56,10 +58,18 @@ class MainActivity : AppCompatActivity() {
 
         SpringMotion.attachPressBounce(binding.btnBackCard, 0.90f)
         binding.btnBackCard.setOnClickListener {
+            SpringMotion.haptic(it)
             if (detailOpen) closeDetailLayer(animated = true)
         }
 
+        SpringMotion.attachPressBounce(binding.btnSettingsCard, 0.90f)
+        binding.btnSettingsCard.setOnClickListener {
+            SpringMotion.haptic(it)
+            openToolFragment(GlobalSettingsFragment(), "全局设置")
+        }
+
         val openAuth = View.OnClickListener {
+            SpringMotion.haptic(it)
             startActivity(Intent(this, AuthActivity::class.java))
         }
         binding.chipPrivilegeBadge.setOnClickListener(openAuth)
@@ -259,16 +269,25 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     "${state.mode.label} · 授权"
                 }
-                val colorRes = when (state.mode) {
-                    PrivilegeMode.ROOT -> R.color.badge_root
-                    PrivilegeMode.SHIZUKU -> R.color.badge_shizuku
-                    PrivilegeMode.ADB -> R.color.badge_adb
-                    PrivilegeMode.NONE -> R.color.badge_none
+                val isAuthorized = state.mode != PrivilegeMode.NONE
+                val bgAttr = if (isAuthorized) {
+                    com.google.android.material.R.attr.colorPrimaryContainer
+                } else {
+                    com.google.android.material.R.attr.colorErrorContainer
                 }
+                val fgAttr = if (isAuthorized) {
+                    com.google.android.material.R.attr.colorOnPrimaryContainer
+                } else {
+                    com.google.android.material.R.attr.colorOnErrorContainer
+                }
+                val bgList = ColorStateList.valueOf(ThemeManager.resolveColor(this@MainActivity, bgAttr))
+                val fgColor = ThemeManager.resolveColor(this@MainActivity, fgAttr)
                 binding.chipPrivilegeBadge.text = text
-                binding.chipPrivilegeBadge.setChipBackgroundColorResource(colorRes)
+                binding.chipPrivilegeBadge.chipBackgroundColor = bgList
+                binding.chipPrivilegeBadge.setTextColor(fgColor)
                 binding.chipDetailPrivilegeBadge.text = text
-                binding.chipDetailPrivilegeBadge.setChipBackgroundColorResource(colorRes)
+                binding.chipDetailPrivilegeBadge.chipBackgroundColor = bgList
+                binding.chipDetailPrivilegeBadge.setTextColor(fgColor)
             }
         }
     }

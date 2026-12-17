@@ -45,6 +45,15 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swHapticFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="触感反馈"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
                 <com.N.toolbox.ui.SegmentedPillTabView
                     android:id="@+id/segNightMode"
                     android:layout_width="match_parent"
