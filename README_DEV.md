@@ -2,7 +2,7 @@
 
 ## 1. 架构概览与模块化隔离
 
-包名：`com.N.toolkit`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 28`）。单 `:app` 模块 + `ViewBinding` + `Material Design 3 Expressive (MD3E)`（Dynamic Color / 3 模式深浅色 / 7 色主题调色板 / 无边框色阶容器 / 悬浮胶囊导航栏） + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
+包名：`com.N.toolkit`（`compileSdk = 36`、`targetSdk = 37`、`minSdk = 29`）。单 `:app` 模块 + `ViewBinding` + `Material Design 3 Expressive (MD3E)`（Dynamic Color / 3 模式深浅色 / 7 色主题调色板 / 无边框色阶容器 / 悬浮胶囊导航栏） + 全局预见返回（`enableOnBackInvokedCallback="true"`），后台监控服务运行在独立 `:bg` 进程并通过包内 `RECEIVER_NOT_EXPORTED` 广播与 `:main` 进程同步。
 
 ```text
 app/src/main/java/com/N/toolkit/
@@ -21,11 +21,11 @@ app/src/main/java/com/N/toolkit/
 │   ├── misc/                 # MiscToolsFragment、KeepScreenOnHelper & KeepScreenOnTileService (UFS/Wi-Fi/MAC/SIM/熄屏/5555无线ADB)
 │   ├── network/              # NetworkToolsFragment (NTP & HTTP 204 服务器)
 │   ├── partition/            # PartitionBackupFragment (/dev/block/by-name 纯 shell 解析、缓存与下拉刷新)
-│   ├── perf/                 # PerfOverlayService (:bg 进程)、PerfMonitorFragment、PerfStatsHolder、PowerCurveFragment
+│   ├── perf/                 # PerfOverlayService (:bg 进程)、PerfMonitorFragment、PerfStatsHolder
 │   ├── power/                # BatteryCenterFragment、BatterySessionStore、PowerCharts、AppPowerHelper
 │   └── scheduler/            # SchedulerEngine & SchedulerFragment
 ├── ui/                       # MainActivity / AuthActivity / FloatingPillNavView / Md3BottomSheet / SpringMotion / ToolboxFragment / HomeFragment / LogsFragment
-└── xposed/                   # 零磁盘文件 Xposed IPC (XposedConfigProvider / XposedConfigReader / 解耦 Hook 模块)
+└── xposed/                   # 零磁盘文件 Xposed IPC (XposedConfigProvider / XposedConfigReader / IceBoxAutoUnfreezeHook)
 ```
 
 ### 模块化开发与最小改动原则
@@ -41,16 +41,16 @@ app/src/main/java/com/N/toolkit/
 | `AppIconLoader.getCached(packageName)` / `preload(context, items)` | 同步读取图标缓存 / IO 线程批量预加载图标 |
 | `AppManagerHelper.loadApps(context, forceRefresh = false)` | 默认命中 `cachedApps` 内存缓存；下拉刷新传 `forceRefresh = true` |
 | `IceBoxHelper.loadManagedApps(context, forceRefresh = false)` | 冰箱应用列表缓存（仅首次无缓存、手动下拉刷新或新增应用时全量重载） |
-| `IceBoxHelper.refreshFrozenStates(context)` | 仅刷新已缓存冰箱应用的冻结/启用状态，不重扫全量应用列表 |
+| `IceBoxHelper.applyPushedEnabledState(packageName, enabled)` | 接收 Hook 推送的冻结/解冻状态并直接更新缓存，不重扫应用列表 |
 | `Md3BottomSheet.showOptionPicker(...)` | 统一底部选项选择器（DNS / NTP / 204 / 国家码等一律复用） |
 | `Md3BottomSheet.showActionSheet(...)` / `showInfoListSheet(...)` | 统一底部操作菜单与信息列表弹窗 |
 | `SpringMotion.haptic(view)` | 统一触感反馈收口（直接跟随系统设置） |
 | `ToolboxKit.execShell(cmd, log)` | 统一特权 Shell 执行入口 |
 | `ToolboxKit.logFeatureError(featureName, rawError)` | 统一功能异常输出至日志页 |
 | `ToolboxKit.ensureWriteSecureSettings(context)` | 检查并自动授予 `WRITE_SECURE_SETTINGS` |
-| `ToolboxKit.ensureOverlayPermission(context)` / `ensureUsageStatsPermission(context)` | 自动授取悬浮窗与使用情况访问权限 |
+| `ToolboxKit.ensureOverlayPermission(context)` | 自动授取悬浮窗权限 |
 | `ToolboxKit.read*Setting` / `put*Setting` | 读取/写入 Global、System、Secure 设置（写入失败自动自我授权重试） |
-| `ToolboxKit.getForegroundApp()` / `observeForegroundApp()` | 获取与监听前台应用包名 |
+| `ToolboxKit.getForegroundApp()` | 获取当前前台应用包名 |
 | `ToolboxKit.setupAppSelector(...)` / `showAppPickerDialog(...)` | 全局可复用应用列表绑定与选择弹窗（内置搜索、下拉刷新与缓存瞬时渲染） |
 | `ToolboxKit.readSysfs(path)` / `writeSysfs(path, value)` | sysfs 节点读写 |
 | `ToolboxKit.readBatterySnapshot(context)` / `readBatteryTempAndPower(context)` | 读取电池完整快照与温度功率 |

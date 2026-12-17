@@ -168,7 +168,7 @@ class SchedulerFragment : Fragment() {
         monitorJob = viewLifecycleOwner.lifecycleScope.launch {
             while (isActive) {
                 refreshCpuAndGpuInfo()
-                delay(2000L)
+                delay(3000L)
             }
         }
     }

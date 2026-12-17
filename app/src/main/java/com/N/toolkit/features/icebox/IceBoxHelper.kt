@@ -2,7 +2,6 @@ package com.N.toolkit.features.icebox
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.core.ShellResult
 import com.N.toolkit.core.ToolboxKit
@@ -39,34 +38,11 @@ object IceBoxHelper {
     }
 
     /**
-     * 仅刷新已缓存冰箱应用的启用/冻结状态，不重新扫描全量应用列表。
-     * 全量刷新仅用于首次无缓存、手动下拉刷新（处理被卸载应用）或新增应用。
+     * 接收 Hook 主动推送的冻结/解冻状态并直接更新本地缓存，不重新查询 PackageManager。
      */
-    suspend fun refreshFrozenStates(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
-        val current = cachedApps
-        if (current.isEmpty()) return@withContext current
-        val pm = context.applicationContext.packageManager
-        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-        val updated = current.map { item ->
-            val enabled = try {
-                val state = pm.getApplicationEnabledSetting(item.packageName)
-                val infoEnabled = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong())).enabled
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getApplicationInfo(item.packageName, flags).enabled
-                }
-                infoEnabled &&
-                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
-                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
-                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
-            } catch (_: Exception) {
-                item.isEnabled
-            }
-            if (enabled == item.isEnabled) item else item.copy(isEnabled = enabled)
-        }.sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
-        cachedApps = updated
-        updated
+    fun applyPushedEnabledState(packageName: String, enabled: Boolean): List<AppInfoItem> {
+        updateCachedEnabledState(packageName, enabled)
+        return cachedApps
     }
 
     suspend fun addManagedPackage(context: Context, item: AppInfoItem): Boolean = withContext(Dispatchers.IO) {
@@ -89,9 +65,13 @@ object IceBoxHelper {
 
     private fun updateCachedEnabledState(packageName: String, enabled: Boolean) {
         if (cachedApps.isEmpty()) return
-        cachedApps = cachedApps.map {
+        val updated = cachedApps.map {
             if (it.packageName == packageName) it.copy(isEnabled = enabled) else it
-        }.sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
+        }
+        if (updated == cachedApps) return
+        cachedApps = updated.sortedWith(
+            compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() }
+        )
     }
 
     private fun saveLocalManagedPackages(context: Context, packages: Set<String>) {

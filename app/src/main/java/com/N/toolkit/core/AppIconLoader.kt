@@ -15,14 +15,6 @@ object AppIconLoader {
 
     fun getCached(packageName: String): Drawable? = cache[packageName]
 
-    fun remove(packageName: String) {
-        cache.remove(packageName)
-    }
-
-    fun clear() {
-        cache.clear()
-    }
-
     fun load(context: Context, packageName: String, sourceDir: String = ""): Drawable? {
         cache[packageName]?.let { return it }
         val pm = context.applicationContext.packageManager

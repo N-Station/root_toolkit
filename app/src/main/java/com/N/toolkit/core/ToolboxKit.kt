@@ -1,7 +1,6 @@
 package com.N.toolkit.core
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -9,7 +8,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
-import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
@@ -28,12 +26,6 @@ import com.N.toolkit.features.appmanager.AppManagerHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
@@ -58,7 +50,6 @@ data class BatterySnapshot(
     val technology: String,
     val healthCode: Int
 ) {
-    val chargeCounterMah: Float get() = if (chargeCounterUah > 0) chargeCounterUah / 1000f else 0f
     val chargeFullMah: Float get() = if (chargeFullUah > 0) chargeFullUah / 1000f else 0f
     val designCapacityMah: Float get() = if (designCapacityUah > 0) designCapacityUah / 1000f else 0f
     val healthPercent: Int
@@ -116,23 +107,6 @@ object ToolboxKit {
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-        }
-        return false
-    }
-
-    @Suppress("DEPRECATION")
-    private fun isAppOpAllowed(context: Context, op: String): Boolean {
-        val appOps = context.getSystemService(AppOpsManager::class.java)
-        val mode = appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    /** 检查并自动授予 UsageStats 权限 */
-    suspend fun ensureUsageStatsPermission(context: Context): Boolean {
-        if (isAppOpAllowed(context, AppOpsManager.OPSTR_GET_USAGE_STATS)) return true
-        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            execShell("appops set ${context.packageName} GET_USAGE_STATS allow")
-            if (isAppOpAllowed(context, AppOpsManager.OPSTR_GET_USAGE_STATS)) return true
         }
         return false
     }
@@ -307,25 +281,21 @@ object ToolboxKit {
         null
     }
 
-    /** 持续监听前台应用变化流 */
-    fun observeForegroundApp(intervalMs: Long = 1500L): Flow<String?> = flow {
-        while (currentCoroutineContext().isActive) {
-            emit(getForegroundApp())
-            delay(intervalMs)
-        }
-    }.distinctUntilChanged()
+    private val unreadableSysfs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** 读取 sysfs 节点 */
+    /** 读取 sysfs 节点（优先特权通道，避免无权限直读触发 SELinux 告警刷屏） */
     suspend fun readSysfs(path: String): String? = withContext(Dispatchers.IO) {
+        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
+            val res = execShell("cat $path 2>/dev/null", log = false)
+            if (res.success && res.output.isNotBlank()) return@withContext res.output.trim()
+        }
+        if (path in unreadableSysfs) return@withContext null
         try {
             val f = File(path)
             if (f.canRead()) return@withContext f.readText().trim()
         } catch (_: Exception) {
         }
-        if (PrivilegeManager.state.value.mode.level >= PrivilegeMode.SHIZUKU.level) {
-            val res = execShell("cat $path 2>/dev/null", log = false)
-            if (res.success && res.output.isNotBlank()) return@withContext res.output.trim()
-        }
+        unreadableSysfs.add(path)
         null
     }
 
@@ -339,20 +309,6 @@ object ToolboxKit {
     private var cachedChargeFullUah: Long = -1L
     @Volatile
     private var capacityRootProbed: Boolean = false
-
-    private fun readSysfsLongDirect(vararg paths: String): Long {
-        for (p in paths) {
-            try {
-                val f = File(p)
-                if (f.canRead()) {
-                    val v = f.readText().trim().toLongOrNull()
-                    if (v != null && v != 0L) return v
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return 0L
-    }
 
     private fun normalizeCapacityUah(raw: Long): Long {
         if (raw <= 0L) return 0L
@@ -376,22 +332,14 @@ object ToolboxKit {
         val isFull = status == BatteryManager.BATTERY_STATUS_FULL
         val isCharging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || isFull
 
-        val sysfsTempRaw = readSysfsLongDirect("/sys/class/power_supply/battery/temp")
-        val tempC = if (sysfsTempRaw > 0L) {
-            when {
-                sysfsTempRaw > 1000L -> sysfsTempRaw / 1000f
-                sysfsTempRaw > 100L -> sysfsTempRaw / 10f
-                else -> sysfsTempRaw.toFloat()
-            }
-        } else {
-            (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-        }
+        val tempC = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
 
         val bm = context.getSystemService(BatteryManager::class.java)
         var rawUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         if (rawUa == 0 || rawUa == Int.MIN_VALUE) {
-            rawUa = readSysfsLongDirect("/sys/class/power_supply/battery/current_now").toInt()
+            rawUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
         }
+        if (rawUa == Int.MIN_VALUE) rawUa = 0
         val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3800)?.let {
             if (it > 100_000) it / 1000 else it
         } ?: 3800
@@ -401,54 +349,25 @@ object ToolboxKit {
         val wattsAbs = (maAbs / 1000f) * (mv / 1000f)
         val signedWatts = if (isCharging) wattsAbs else -wattsAbs
 
-        var chargeCounter = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-        if (chargeCounter <= 0L || chargeCounter == Long.MIN_VALUE) {
-            chargeCounter = normalizeCapacityUah(
-                readSysfsLongDirect("/sys/class/power_supply/battery/charge_counter")
-            )
-        }
-        val directFull = normalizeCapacityUah(
-            readSysfsLongDirect(
-                "/sys/class/power_supply/battery/charge_full",
-                "/sys/class/power_supply/maxfg/charge_full",
-                "/sys/class/power_supply/bms/charge_full",
-                "/sys/class/power_supply/fg/charge_full"
-            )
-        )
-        val chargeFull = if (directFull > 0L) directFull else cachedChargeFullUah.coerceAtLeast(0L)
+        val chargeCounter = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+            .takeIf { it > 0L } ?: 0L
+        val chargeFull = cachedChargeFullUah.coerceAtLeast(0L)
         if (cachedDesignCapacityUah <= 0L) {
-            var design = normalizeCapacityUah(
-                readSysfsLongDirect(
-                    "/sys/class/power_supply/battery/charge_full_design",
-                    "/sys/class/power_supply/maxfg/charge_full_design",
-                    "/sys/class/power_supply/bms/charge_full_design",
-                    "/sys/class/power_supply/fg/charge_full_design"
-                )
-            )
-            if (design <= 0L) {
-                design = try {
-                    val ppClass = Class.forName("com.android.internal.os.PowerProfile")
-                    val pp = ppClass.getConstructor(Context::class.java).newInstance(context)
-                    val capMah = (ppClass.getMethod("getBatteryCapacity").invoke(pp) as? Double) ?: 0.0
-                    if (capMah > 500.0) (capMah * 1000.0).toLong() else 0L
-                } catch (_: Exception) {
-                    0L
-                }
+            val design = try {
+                val ppClass = Class.forName("com.android.internal.os.PowerProfile")
+                val pp = ppClass.getConstructor(Context::class.java).newInstance(context)
+                val capMah = (ppClass.getMethod("getBatteryCapacity").invoke(pp) as? Double) ?: 0.0
+                if (capMah > 500.0) (capMah * 1000.0).toLong() else 0L
+            } catch (_: Exception) {
+                0L
             }
             cachedDesignCapacityUah = design
         }
 
-        var cycles = if (Build.VERSION.SDK_INT >= 34) {
+        val cycles = if (Build.VERSION.SDK_INT >= 34) {
             intent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1
         } else {
             -1
-        }
-        if (cycles < 0) {
-            val sysCycles = readSysfsLongDirect(
-                "/sys/class/power_supply/battery/cycle_count",
-                "/sys/class/power_supply/bms/cycle_count"
-            )
-            if (sysCycles > 0L) cycles = sysCycles.toInt()
         }
 
         val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY) ?: "Li-ion"
@@ -589,7 +508,7 @@ object ToolboxKit {
         if (recyclerView.layoutManager == null) {
             recyclerView.layoutManager = LinearLayoutManager(context)
         }
-        val adapter = AppAdapter(context.packageManager, scope, onAppClick)
+        val adapter = AppAdapter(scope, onAppClick)
         recyclerView.adapter = adapter
         var allApps: List<AppInfoItem> = emptyList()
 

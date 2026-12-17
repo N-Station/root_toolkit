@@ -48,12 +48,10 @@ class XposedConfigProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     companion object {
-        const val AUTHORITY = "com.N.toolkit.xposed.config"
         const val METHOD_GET_CONFIG = "get_config"
         const val EXTRA_ENTRIES = "entries"
         const val EXTRA_ICEBOX_PACKAGES = "icebox_packages"
         const val ICEBOX_PREFS_NAME = "icebox_prefs"
         const val ICEBOX_KEY_PACKAGES = "managed_packages"
-        val CONTENT_URI: Uri = Uri.parse("content://$AUTHORITY")
     }
 }

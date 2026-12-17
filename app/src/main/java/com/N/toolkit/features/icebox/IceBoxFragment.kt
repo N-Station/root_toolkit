@@ -25,14 +25,14 @@ class IceBoxFragment : Fragment() {
     private val binding get() = _binding!!
 
     private lateinit var adapter: IceBoxAdapter
-    private var pkgReceiverRegistered = false
+    private var stateReceiverRegistered = false
 
-    private val pkgChangedReceiver = object : BroadcastReceiver() {
+    private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val changedPkg = intent?.data?.schemeSpecificPart ?: return
-            if (IceBoxHelper.cachedApps.any { it.packageName == changedPkg }) {
-                refreshStatesOnly()
-            }
+            val pkg = intent?.getStringExtra(IceBoxStateSync.EXTRA_PACKAGE) ?: return
+            val enabled = intent.getBooleanExtra(IceBoxStateSync.EXTRA_ENABLED, true)
+            val updated = IceBoxHelper.applyPushedEnabledState(pkg, enabled)
+            renderList(updated)
         }
     }
 
@@ -67,45 +67,28 @@ class IceBoxFragment : Fragment() {
         if (cached.isEmpty() && IceBoxHelper.getManagedPackagesLocal(requireContext()).isNotEmpty()) {
             reloadManagedApps(forceRefresh = false)
         }
+        registerStateReceiver()
     }
 
-    override fun onStart() {
-        super.onStart()
-        if (!pkgReceiverRegistered) {
-            val filter = IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply {
-                addDataScheme("package")
-            }
-            ContextCompat.registerReceiver(
-                requireContext(),
-                pkgChangedReceiver,
-                filter,
-                ContextCompat.RECEIVER_EXPORTED
-            )
-            pkgReceiverRegistered = true
+    private fun registerStateReceiver() {
+        if (stateReceiverRegistered) return
+        val filter = IntentFilter(IceBoxStateSync.ACTION_PACKAGE_STATE_CHANGED)
+        ContextCompat.registerReceiver(
+            requireContext().applicationContext,
+            stateReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        stateReceiverRegistered = true
+    }
+
+    private fun unregisterStateReceiver() {
+        if (!stateReceiverRegistered) return
+        try {
+            requireContext().applicationContext.unregisterReceiver(stateReceiver)
+        } catch (_: Exception) {
         }
-    }
-
-    override fun onStop() {
-        if (pkgReceiverRegistered) {
-            try {
-                requireContext().unregisterReceiver(pkgChangedReceiver)
-            } catch (_: Exception) {
-            }
-            pkgReceiverRegistered = false
-        }
-        super.onStop()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshStatesOnly()
-    }
-
-    private fun refreshStatesOnly() {
-        if (IceBoxHelper.cachedApps.isEmpty() || _binding == null) return
-        viewLifecycleOwner.lifecycleScope.launch {
-            renderList(IceBoxHelper.refreshFrozenStates(requireContext()))
-        }
+        stateReceiverRegistered = false
     }
 
     private fun renderList(list: List<AppInfoItem>) {
@@ -172,7 +155,7 @@ class IceBoxFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 IceBoxHelper.addManagedPackage(requireContext(), picked)
                 IceBoxHelper.freezeApp(picked.packageName)
-                reloadManagedApps(forceRefresh = true)
+                renderList(IceBoxHelper.cachedApps)
             }
         }
     }
@@ -180,6 +163,7 @@ class IceBoxFragment : Fragment() {
     private fun toast(msg: String) = Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
 
     override fun onDestroyView() {
+        unregisterStateReceiver()
         super.onDestroyView()
         _binding = null
     }

@@ -3,12 +3,14 @@ package com.N.toolkit.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -390,7 +392,18 @@ object Md3BottomSheet {
 
     private fun presentSheet(dialog: BottomSheetDialog, root: View) {
         dialog.setContentView(root)
-        (root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+        dialog.setOnShowListener {
+            // 去除 Material BottomSheet 默认的灰底/遮罩，避免下拉时弹窗外侧变成灰色
+            (root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+            dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+            dialog.window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                setDimAmount(0f)
+            }
+            dialog.behavior.skipCollapsed = true
+        }
         dialog.show()
     }
 }

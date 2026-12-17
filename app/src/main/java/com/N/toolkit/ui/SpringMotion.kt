@@ -1,7 +1,5 @@
 package com.N.toolkit.ui
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -41,8 +39,6 @@ object SpringMotion {
     /** 颜色状态切换默认时长 */
     const val COLOR_TRANSITION_DURATION_MS = 220L
 
-    private val argbEvaluator = ArgbEvaluator()
-
     /** 统一触感反馈收口（直接跟随系统触感反馈设置） */
     fun haptic(view: View?, feedbackConstant: Int = HapticFeedbackConstants.CLOCK_TICK) {
         view?.performHapticFeedback(feedbackConstant)
@@ -72,23 +68,6 @@ object SpringMotion {
             if (input >= 1f) return 1f
             val t = input.toDouble() * durationSeconds.toDouble()
             return (rawAt(t) / endValue).toFloat()
-        }
-    }
-
-    /** 平滑颜色过渡（带 ArgbEvaluator） */
-    fun animateColor(
-        fromColor: Int,
-        toColor: Int,
-        durationMs: Long = COLOR_TRANSITION_DURATION_MS,
-        onUpdate: (Int) -> Unit
-    ): ValueAnimator {
-        return ValueAnimator.ofObject(argbEvaluator, fromColor, toColor).apply {
-            duration = durationMs
-            interpolator = EMPHASIZED_DECELERATE
-            addUpdateListener { anim ->
-                onUpdate(anim.animatedValue as Int)
-            }
-            start()
         }
     }
 

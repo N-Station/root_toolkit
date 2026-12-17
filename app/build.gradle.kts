@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.N.toolkit"
-        minSdk = 28
+        minSdk = 29
         targetSdk = 37
         versionCode = 4
         versionName = "1.3.0"

@@ -16,6 +16,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.N.toolkit.core.PrivilegeManager
 import com.N.toolkit.core.ToolboxKit
@@ -49,6 +50,8 @@ class ToolboxMonitorService : Service() {
     private var lastNotifyTitle: String? = null
     private var lastHighTempAlertTs: Long = 0L
     private var lastLowTempAlertTs: Long = 0L
+    private var lastNotifyUpdateTs: Long = 0L
+    private var lastOffEventSampleTs: Long = 0L
     private var cachedMainPendingIntent: PendingIntent? = null
 
     private var activeRulePkg: String? = null
@@ -61,7 +64,6 @@ class ToolboxMonitorService : Service() {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = syncVpnDnsIfEnabled()
         override fun onLost(network: Network) = syncVpnDnsIfEnabled()
-        override fun onCapabilitiesChanged(network: Network, nc: NetworkCapabilities) = syncVpnDnsIfEnabled()
     }
 
     /**
@@ -91,10 +93,18 @@ class ToolboxMonitorService : Service() {
                     startForegroundAppLoopIfInteractive()
                 }
                 Intent.ACTION_POWER_CONNECTED,
-                Intent.ACTION_POWER_DISCONNECTED,
-                Intent.ACTION_BATTERY_CHANGED -> {
+                Intent.ACTION_POWER_DISCONNECTED -> {
                     scope.launch {
                         sampleBatteryOnce(screenOn = pm.isInteractive)
+                    }
+                }
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    if (!pm.isInteractive) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastOffEventSampleTs >= 60_000L) {
+                            lastOffEventSampleTs = now
+                            scope.launch { sampleBatteryOnce(screenOn = false) }
+                        }
                     }
                 }
             }
@@ -196,7 +206,7 @@ class ToolboxMonitorService : Service() {
                 }
                 startForegroundAppLoopIfInteractive()
             }
-            ACTION_REQUEST_SYNC -> broadcastMonitorState()
+            ACTION_REQUEST_SYNC -> Unit
         }
         broadcastMonitorState()
         return START_STICKY
@@ -211,7 +221,7 @@ class ToolboxMonitorService : Service() {
         batteryLoopJob = scope.launch {
             while (isActive && pm.isInteractive) {
                 sampleBatteryOnce(screenOn = true)
-                delay(2000L)
+                delay(BATTERY_SAMPLE_INTERVAL_MS)
             }
         }
     }
@@ -240,7 +250,10 @@ class ToolboxMonitorService : Service() {
     private fun updateNotificationIfChanged(tempC: Float, watts: Float) {
         val title = formatNotifyTitle(tempC, watts)
         if (title == lastNotifyTitle) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastNotifyTitle != null && now - lastNotifyUpdateTs < NOTIFY_UPDATE_INTERVAL_MS) return
         lastNotifyTitle = title
+        lastNotifyUpdateTs = now
         nm.notify(NOTIFY_ID, buildNotification(tempC, watts))
     }
 
@@ -340,7 +353,7 @@ class ToolboxMonitorService : Service() {
                         }
                     }
                 }
-                delay(1800L)
+                delay(FOREGROUND_POLL_INTERVAL_MS)
             }
         }
     }
@@ -363,12 +376,12 @@ class ToolboxMonitorService : Service() {
 
     private fun syncVpnDnsIfEnabled() {
         val activeVpn = isVpnActiveNow()
-        _vpnConnected.value = activeVpn
-
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_VPN_DNS_ENABLED, false)
+        val changed = _vpnConnected.value != activeVpn || _vpnDnsEnabled.value != enabled
+        _vpnConnected.value = activeVpn
         _vpnDnsEnabled.value = enabled
-        broadcastMonitorState()
+        if (changed) broadcastMonitorState()
 
         if (!enabled) {
             lastVpnActive = activeVpn
@@ -529,6 +542,9 @@ class ToolboxMonitorService : Service() {
         private const val ALERT_CHANNEL_ID = "toolbox_battery_temp_alert_ch"
         private const val NOTIFY_ID = 2003
         private const val ALERT_NOTIFY_ID = 2004
+        private const val BATTERY_SAMPLE_INTERVAL_MS = 5_000L
+        private const val FOREGROUND_POLL_INTERVAL_MS = 3_000L
+        private const val NOTIFY_UPDATE_INTERVAL_MS = 10_000L
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()

@@ -16,24 +16,18 @@ object XposedConfigManager {
         XposedConfigSnapshot(loadLocalMap(context))
     }
 
-    suspend fun saveConfig(context: Context, values: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
+    suspend fun updateEntries(context: Context, updates: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
         val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-        editor.clear()
-        values.forEach { (k, v) ->
+        updates.forEach { (k, v) ->
             val safeKey = k.trim()
-            if (safeKey.isNotEmpty()) editor.putString(safeKey, v.trim())
+            if (safeKey.isNotEmpty()) {
+                editor.putString(safeKey, v.trim())
+            } else {
+                editor.remove(k)
+            }
         }
         editor.commit()
     }
-
-    suspend fun updateEntries(context: Context, updates: Map<String, String>): Boolean {
-        val current = loadLocalMap(context).toMutableMap()
-        current.putAll(updates)
-        return saveConfig(context, current)
-    }
-
-    suspend fun setHookEnabled(context: Context, hookId: String, enabled: Boolean): Boolean =
-        updateEntries(context, mapOf("hook.$hookId.enabled" to enabled.toString()))
 
     private fun loadLocalMap(context: Context): Map<String, String> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

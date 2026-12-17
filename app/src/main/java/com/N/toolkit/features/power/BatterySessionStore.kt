@@ -39,7 +39,6 @@ data class BatterySession(
     val estimatedCapacityMah: Int
 ) {
     val durationMs: Long get() = (endTs - startTs).coerceAtLeast(0L)
-    val deltaLevel: Int get() = endLevel - startLevel
 }
 
 data class DailyBatteryStat(
@@ -125,24 +124,10 @@ object BatterySessionStore {
             .getFloat(KEY_TEMP_ALERT_THRESHOLD, 40.0f)
             .coerceIn(11.0f, 50.0f)
 
-    fun setTempAlertThreshold(context: Context, thresholdC: Float) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putFloat(KEY_TEMP_ALERT_THRESHOLD, thresholdC.coerceIn(11.0f, 50.0f))
-            .commit()
-    }
-
     fun getTempAlertLowThreshold(context: Context): Float =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getFloat(KEY_TEMP_ALERT_LOW, 15.0f)
             .coerceIn(10.0f, 49.0f)
-
-    fun setTempAlertLowThreshold(context: Context, thresholdC: Float) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putFloat(KEY_TEMP_ALERT_LOW, thresholdC.coerceIn(10.0f, 49.0f))
-            .commit()
-    }
 
     fun setTempAlertRange(context: Context, lowC: Float, highC: Float) {
         val safeLow = lowC.coerceIn(10.0f, 49.0f)

@@ -71,7 +71,7 @@ class AppManagerFragment : Fragment() {
                 when (currentTab) {
                     0 -> !app.isSystem
                     1 -> app.isSystem
-                    2 -> !app.isEnabled || app.isSuspended
+                    2 -> !app.isEnabled
                     else -> true
                 }
             }
@@ -105,9 +105,9 @@ class AppManagerFragment : Fragment() {
                     null
                 ) { runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) } },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
-                    if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)",
+                    "强制终止",
                     null
-                ) { runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) } },
+                ) { runShellAction { AppManagerHelper.forceStopApp(app.packageName) } },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     "提取 APK 到下载目录",
                     null

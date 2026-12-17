@@ -1,6 +1,5 @@
 package com.N.toolkit.xposed
 
-import android.app.AndroidAppHelper
 import android.net.Uri
 import android.os.SystemClock
 
@@ -14,9 +13,6 @@ class XposedConfigSnapshot(
     fun isHookEnabled(hookId: String, defaultEnabled: Boolean = true): Boolean =
         getBoolean("hook.$hookId.enabled", defaultEnabled)
 
-    fun getString(key: String, defaultValue: String): String =
-        values[key] ?: defaultValue
-
     fun getBoolean(key: String, defaultValue: Boolean): Boolean {
         val raw = values[key]?.trim()?.lowercase() ?: return defaultValue
         return when (raw) {
@@ -26,17 +22,10 @@ class XposedConfigSnapshot(
         }
     }
 
-    fun getInt(key: String, defaultValue: Int, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): Int {
-        val parsed = values[key]?.trim()?.toIntOrNull() ?: return defaultValue
-        return parsed.coerceIn(min, max)
-    }
-
     fun getLong(key: String, defaultValue: Long, min: Long = Long.MIN_VALUE, max: Long = Long.MAX_VALUE): Long {
         val parsed = values[key]?.trim()?.toLongOrNull() ?: return defaultValue
         return parsed.coerceIn(min, max)
     }
-
-    fun asMap(): Map<String, String> = values
 }
 
 /**
@@ -61,26 +50,26 @@ object XposedConfigReader {
         if (!forceRefresh && now - lastFetchElapsedMs < CACHE_TTL_MS) {
             return cachedSnapshot
         }
-        return try {
-            val cr = AndroidAppHelper.currentApplication()?.contentResolver ?: return cachedSnapshot
-            val res = cr.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null) ?: return cachedSnapshot
-            val map = LinkedHashMap<String, String>()
-            val entries = res.getBundle(EXTRA_ENTRIES)
-            if (entries != null) {
-                for (key in entries.keySet()) {
-                    entries.getString(key)?.let { map[key] = it }
+        try {
+            val cr = XposedSystemContext.get()?.contentResolver
+            val res = cr?.call(PROVIDER_URI, METHOD_GET_CONFIG, null, null)
+            if (res != null) {
+                val map = LinkedHashMap<String, String>()
+                val entries = res.getBundle(EXTRA_ENTRIES)
+                if (entries != null) {
+                    for (key in entries.keySet()) {
+                        entries.getString(key)?.let { map[key] = it }
+                    }
                 }
-            }
-            val pkgs = res.getStringArrayList(EXTRA_ICEBOX_PACKAGES)
-                ?.filter { it.isNotBlank() }
-                ?.toSet()
-                ?: emptySet()
-            XposedConfigSnapshot(map, pkgs).also {
-                cachedSnapshot = it
-                lastFetchElapsedMs = now
+                val pkgs = res.getStringArrayList(EXTRA_ICEBOX_PACKAGES)
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    ?: emptySet()
+                cachedSnapshot = XposedConfigSnapshot(map, pkgs)
             }
         } catch (_: Throwable) {
-            cachedSnapshot
         }
+        lastFetchElapsedMs = now
+        return cachedSnapshot
     }
 }

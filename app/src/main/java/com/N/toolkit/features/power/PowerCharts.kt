@@ -34,10 +34,6 @@ class BatteryRingView @JvmOverloads constructor(
         fontFeatureSettings = "tnum"
         ThemeManager.getExpressiveTypeface()?.let { typeface = it }
     }
-    private val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        fontFeatureSettings = "tnum"
-    }
     private val arcRect = RectF()
 
     fun setState(levelPct: Int, charging: Boolean) {
@@ -70,11 +66,6 @@ class BatteryRingView @JvmOverloads constructor(
             Color.WHITE
         )
         textPaint.color = onSurface
-        pctPaint.color = ThemeManager.resolveColor(
-            context,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            Color.GRAY
-        )
 
         val pad = stroke / 2f + 2f
         val cx = width / 2f
@@ -86,7 +77,6 @@ class BatteryRingView @JvmOverloads constructor(
         canvas.drawArc(arcRect, -90f, (level / 100f) * 360f, false, progressPaint)
 
         textPaint.textSize = size * 0.27f
-        pctPaint.textSize = size * 0.12f
         val numY = cy + textPaint.textSize * 0.34f
         canvas.drawText("$level%", cx, numY, textPaint)
     }

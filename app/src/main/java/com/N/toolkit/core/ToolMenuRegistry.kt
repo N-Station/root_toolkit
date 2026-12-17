@@ -21,10 +21,10 @@ data class ToolMenuItem(
 
 object ToolMenuRegistry {
     val items: List<ToolMenuItem> = listOf(
-        ToolMenuItem("scheduler", "系统调度", "调度模块 / 定频 / 分应用", PrivilegeMode.ROOT) { SchedulerFragment() },
+        ToolMenuItem("scheduler", "系统调度", "调度模块 / 分应用策略", PrivilegeMode.ROOT) { SchedulerFragment() },
         ToolMenuItem("perf_monitor", "帧率记录", "浮窗 / 录帧 / 曲线 / CSV", PrivilegeMode.NONE) { PerfMonitorFragment() },
         ToolMenuItem("battery_power", "电池", "健康 / 历史 / 曲线 / 简报", PrivilegeMode.NONE) { BatteryCenterFragment() },
-        ToolMenuItem("app_manager", "App 管理", "列表 / 冻结 / 提取 / 卸载", PrivilegeMode.NONE) { AppManagerFragment() },
+        ToolMenuItem("app_manager", "应用管理", "列表 / 终止 / 提取 / 卸载", PrivilegeMode.NONE) { AppManagerFragment() },
         ToolMenuItem("icebox", "冰箱", "冻结 / 解冻 / 自动回冻", PrivilegeMode.ROOT) { IceBoxFragment() },
         ToolMenuItem("network_tools", "服务器", "NTP / 204", PrivilegeMode.ADB) { NetworkToolsFragment() },
         ToolMenuItem("dns", "DNS", "私人 DNS / VPN 自动开关", PrivilegeMode.ADB) { DnsFragment() },

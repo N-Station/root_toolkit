@@ -23,9 +23,7 @@ data class ModuleScanResult(
     val modules: List<String>,
     val hasUperf: Boolean,
     val hasPowerCfg: Boolean
-) {
-    val hasAnyExternal: Boolean get() = hasUperf || hasPowerCfg || modules.isNotEmpty()
-}
+)
 
 data class ModeFreqProfile(
     val governor: String = "",

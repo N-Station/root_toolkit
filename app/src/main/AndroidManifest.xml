@@ -32,7 +32,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="RootToolkit LSPosed 扩展（含冰箱自动解冻回冻）" />
+            android:value="RootToolkit LSPosed 扩展" />
         <meta-data
             android:name="xposedminversion"
             android:value="82" />

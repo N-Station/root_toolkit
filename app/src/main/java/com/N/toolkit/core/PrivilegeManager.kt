@@ -108,7 +108,7 @@ object PrivilegeManager {
         }
     }
 
-    fun initShizukuListeners() {
+    private fun initShizukuListeners() {
         try {
             Shizuku.addBinderReceivedListenerSticky {
                 scope.launch { refreshPrivilege() }
@@ -156,13 +156,6 @@ object PrivilegeManager {
         preferredMode = PrivilegeMode.ADB
         scope.launch {
             refreshPrivilege()
-        }
-    }
-
-    fun clearPreferredMode() {
-        preferredMode = null
-        scope.launch {
-            refreshPrivilege(forceResetRoot = true)
         }
     }
 

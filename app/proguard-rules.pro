@@ -3,6 +3,4 @@
 -keep class com.N.toolkit.core.ShellUserService { *; }
 -keep class com.N.toolkit.IShellService** { *; }
 -keep class com.N.toolkit.xposed.XposedEntry { *; }
--keep class com.N.toolkit.xposed.XposedStatus { public static boolean isModuleActive(); }
 -keep class com.N.toolkit.xposed.XposedConfigProvider { *; }
--keep class * implements com.N.toolkit.xposed.XposedHookModule { *; }

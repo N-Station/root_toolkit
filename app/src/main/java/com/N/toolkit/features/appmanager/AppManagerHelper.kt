@@ -99,7 +99,6 @@ object AppManagerHelper {
 
             val isSystem = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
                 ?: (apkPath.startsWith("/system") || apkPath.startsWith("/product") || apkPath.startsWith("/system_ext") || apkPath.startsWith("/vendor"))
-            val isSuspended = appInfo?.let { (it.flags and ApplicationInfo.FLAG_SUSPENDED) != 0 } ?: false
             val isEnabled = if (disabledSet.contains(pkgName)) false else (appInfo?.enabled ?: true)
 
             items.add(
@@ -108,10 +107,8 @@ object AppManagerHelper {
                     appName = label?.takeIf { it.isNotEmpty() } ?: pkgName,
                     versionName = "",
                     versionCode = 1L,
-                    targetSdk = appInfo?.targetSdkVersion ?: 0,
                     isSystem = isSystem,
                     isEnabled = isEnabled,
-                    isSuspended = isSuspended,
                     sourceDir = appInfo?.sourceDir ?: apkPath,
                     splitDirs = appInfo?.splitSourceDirs?.toList() ?: emptyList()
                 )
@@ -126,16 +123,13 @@ object AppManagerHelper {
         return packages.mapNotNull { pkg ->
             val appInfo = pkg.applicationInfo ?: return@mapNotNull null
             val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            val isSuspended = (appInfo.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
             AppInfoItem(
                 packageName = pkg.packageName,
                 appName = appInfo.loadLabel(pm).toString(),
                 versionName = pkg.versionName ?: "1.0",
                 versionCode = pkg.longVersionCode,
-                targetSdk = appInfo.targetSdkVersion,
                 isSystem = isSystem,
                 isEnabled = appInfo.enabled,
-                isSuspended = isSuspended,
                 sourceDir = appInfo.sourceDir ?: "",
                 splitDirs = appInfo.splitSourceDirs?.toList() ?: emptyList()
             )
@@ -168,14 +162,9 @@ object AppManagerHelper {
         return PrivilegeManager.exec(cmd)
     }
 
-    suspend fun setAppSuspended(pkg: String, suspend: Boolean): ShellResult {
-        val cmd = if (suspend) {
-            "pm suspend $pkg && am force-stop $pkg"
-        } else {
-            "pm unsuspend $pkg"
-        }
-        return PrivilegeManager.exec(cmd)
-    }
+    /** 强制终止应用进程 */
+    suspend fun forceStopApp(pkg: String): ShellResult =
+        PrivilegeManager.exec("am force-stop $pkg")
 
     /** 完全卸载 (pm uninstall) */
     suspend fun uninstallAppDirect(pkg: String): ShellResult =

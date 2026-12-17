@@ -28,6 +28,7 @@ import com.N.toolkit.ui.SpringMotion
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ class BatteryCenterFragment : Fragment() {
     private var curveWindowMs = 0L
     private var latestSnap: BatterySnapshot? = null
     private var latestStore: BatterySessionStore.StoreSnapshot? = null
+    private var liveJob: Job? = null
 
     private val timeFmt = SimpleDateFormat("MM-dd HH:mm", Locale.US)
 
@@ -64,11 +66,25 @@ class BatteryCenterFragment : Fragment() {
         setupOverviewControls()
         setupCurvesControls()
 
-        viewLifecycleOwner.lifecycleScope.launch {
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startLiveMonitor()
+    }
+
+    override fun onPause() {
+        stopLiveMonitor()
+        super.onPause()
+    }
+
+    private fun startLiveMonitor() {
+        if (liveJob?.isActive == true || _binding == null) return
+        liveJob = viewLifecycleOwner.lifecycleScope.launch {
             ToolboxKit.refreshBatteryCapacityWithRoot()
             refreshAllData()
             while (isActive) {
-                delay(2000L)
+                delay(5000L)
                 val snap = withContext(Dispatchers.IO) {
                     ToolboxKit.readBatterySnapshot(requireContext())
                 }
@@ -81,6 +97,11 @@ class BatteryCenterFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun stopLiveMonitor() {
+        liveJob?.cancel()
+        liveJob = null
     }
 
     private fun applyNumericStyle() {
@@ -721,6 +742,7 @@ class BatteryCenterFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopLiveMonitor()
         super.onDestroyView()
         _binding = null
     }

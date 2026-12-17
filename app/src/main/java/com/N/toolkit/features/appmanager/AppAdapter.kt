@@ -1,6 +1,5 @@
 package com.N.toolkit.features.appmanager
 
-import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -16,7 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AppAdapter(
-    @Suppress("UNUSED_PARAMETER") private val pm: PackageManager,
     private val scope: CoroutineScope,
     private val onClick: (AppInfoItem) -> Unit
 ) : ListAdapter<AppInfoItem, AppAdapter.VH>(DIFF) {
@@ -37,7 +35,6 @@ class AppAdapter(
         val tags = buildList {
             if (item.isSystem) add("系统") else add("用户")
             if (!item.isEnabled) add("已停用")
-            if (item.isSuspended) add("已冻结")
         }
         holder.b.tvStatus.text = tags.joinToString(" | ")
 
