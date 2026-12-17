@@ -2,6 +2,7 @@ package com.N.toolkit.features.icebox
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import com.N.toolkit.core.AppIconLoader
 import com.N.toolkit.core.ShellResult
 import com.N.toolkit.core.ToolboxKit
@@ -40,6 +41,34 @@ object IceBoxHelper {
     /**
      * 接收 Hook 主动推送的冻结/解冻状态并直接更新本地缓存，不重新查询 PackageManager。
      */
+    /** 轻量校准已缓存冰箱应用的启用/冻结状态（仅在页面恢复时兜底外部变更或漏收广播）。 */
+    suspend fun refreshFrozenStates(context: Context): List<AppInfoItem> = withContext(Dispatchers.IO) {
+        val current = cachedApps
+        if (current.isEmpty()) return@withContext current
+        val pm = context.applicationContext.packageManager
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val updated = current.map { item ->
+            val enabled = try {
+                val state = pm.getApplicationEnabledSetting(item.packageName)
+                val infoEnabled = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    pm.getApplicationInfo(item.packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong())).enabled
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(item.packageName, flags).enabled
+                }
+                infoEnabled &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER &&
+                    state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+            } catch (_: Exception) {
+                item.isEnabled
+            }
+            if (enabled == item.isEnabled) item else item.copy(isEnabled = enabled)
+        }.sortedWith(compareByDescending<AppInfoItem> { it.isEnabled }.thenBy { it.appName.lowercase() })
+        cachedApps = updated
+        updated
+    }
+
     fun applyPushedEnabledState(packageName: String, enabled: Boolean): List<AppInfoItem> {
         updateCachedEnabledState(packageName, enabled)
         return cachedApps

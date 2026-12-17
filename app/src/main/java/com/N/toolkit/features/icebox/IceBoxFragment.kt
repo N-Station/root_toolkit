@@ -91,6 +91,15 @@ class IceBoxFragment : Fragment() {
         stateReceiverRegistered = false
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (IceBoxHelper.cachedApps.isNotEmpty() && _binding != null) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                renderList(IceBoxHelper.refreshFrozenStates(requireContext()))
+            }
+        }
+    }
+
     private fun renderList(list: List<AppInfoItem>) {
         if (_binding == null) return
         adapter.submitList(list)

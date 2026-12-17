@@ -11,6 +11,7 @@ class XposedEntry : IXposedHookLoadPackage {
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != TARGET_PACKAGE) return
+        // 后续新增其他 system_server Hook 可直接在此按包名分发挂载
         IceBoxAutoUnfreezeHook().onLoadPackage(lpparam)
     }
 
