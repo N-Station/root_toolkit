@@ -19,7 +19,7 @@ import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 极简冰箱自动解冻/回冻 Hook（完全解耦，直接通过 XposedConfigReader 与主进程通信，零外部文件）。
+ * 冰箱自动解冻/回冻 Hook（完全解耦，直接通过 XposedConfigReader 与主进程通信，零外部文件）。
  */
 class IceBoxAutoUnfreezeHook : XposedHookModule {
 
@@ -92,12 +92,10 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         if (now - lastTime < debounceMs) return
 
         val freezeDelaySec = cfg.getLong(KEY_FREEZE_DELAY_SEC, DEFAULT_FREEZE_DELAY_SEC, min = 10L, max = 3600L)
-        val verbose = cfg.getBoolean(KEY_VERBOSE_LOG, true)
 
         if (isAppFrozen(pkg)) {
             setPackageFrozen(pkg, freeze = false)
             recentUnfreezeTime[pkg] = now
-            if (verbose) XposedBridge.log("$LOG_PREFIX 已自动解冻 $pkg (${freezeDelaySec}s 后回冻)")
             scheduleRefreeze(pkg, freezeDelaySec * 1000L)
         } else if (pendingTasks.containsKey(pkg)) {
             recentUnfreezeTime[pkg] = now
@@ -115,14 +113,11 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
             if (pkg !in liveCfg.iceboxPackages) return@Runnable
 
             val retrySec = liveCfg.getLong(KEY_FOREGROUND_RETRY_SEC, DEFAULT_FOREGROUND_RETRY_SEC, min = 10L, max = 1800L)
-            val verbose = liveCfg.getBoolean(KEY_VERBOSE_LOG, true)
 
             if (isAppInForeground(pkg)) {
-                if (verbose) XposedBridge.log("$LOG_PREFIX $pkg 仍在前台，顺延 ${retrySec}s 检测")
                 scheduleRefreeze(pkg, retrySec * 1000L)
             } else {
                 setPackageFrozen(pkg, freeze = true)
-                if (verbose) XposedBridge.log("$LOG_PREFIX 已自动回冻 $pkg")
             }
         }
         pendingTasks[pkg] = task
@@ -180,7 +175,6 @@ class IceBoxAutoUnfreezeHook : XposedHookModule {
         const val KEY_FREEZE_DELAY_SEC = "hook.$HOOK_ID.freeze_delay_sec"
         const val KEY_FOREGROUND_RETRY_SEC = "hook.$HOOK_ID.foreground_retry_sec"
         const val KEY_DEBOUNCE_MS = "hook.$HOOK_ID.debounce_ms"
-        const val KEY_VERBOSE_LOG = "hook.$HOOK_ID.verbose_log"
 
         const val DEFAULT_FREEZE_DELAY_SEC = 120L
         const val DEFAULT_FOREGROUND_RETRY_SEC = 60L

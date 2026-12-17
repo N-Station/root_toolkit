@@ -27,7 +27,7 @@ object Md3BottomSheet {
 
     data class ActionItem(
         val label: String,
-        @DrawableRes val iconRes: Int,
+        @DrawableRes val iconRes: Int? = null,
         val isDanger: Boolean = false,
         val onClick: () -> Unit
     )
@@ -141,19 +141,22 @@ object Md3BottomSheet {
                     setColor(if (act.isDanger) softErrorBg else itemSurface)
                 }
             }
-            val iconCircle = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (act.isDanger) softErrorIconBg else primaryContainer)
+            if (act.iconRes != null) {
+                val iconCircle = FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (act.isDanger) softErrorIconBg else primaryContainer)
+                    }
                 }
+                val iv = ImageView(context).apply {
+                    setImageResource(act.iconRes)
+                    imageTintList = ColorStateList.valueOf(if (act.isDanger) softErrorFg else onPrimaryContainer)
+                    layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+                }
+                iconCircle.addView(iv)
+                row.addView(iconCircle)
             }
-            val iv = ImageView(context).apply {
-                setImageResource(act.iconRes)
-                imageTintList = ColorStateList.valueOf(if (act.isDanger) softErrorFg else onPrimaryContainer)
-                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-            }
-            iconCircle.addView(iv)
 
             val tv = TextView(context).apply {
                 text = act.label
@@ -161,11 +164,10 @@ object Md3BottomSheet {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 paint.isFakeBoldText = true
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(12)
+                    if (act.iconRes != null) marginStart = dp(12)
                 }
                 ThemeManager.styleTextView(this)
             }
-            row.addView(iconCircle)
             row.addView(tv)
             SpringMotion.attachPressSquish(row, 0.97f, 0.95f)
             row.setOnClickListener { v ->

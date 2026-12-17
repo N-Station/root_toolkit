@@ -191,13 +191,13 @@ class SchedulerFragment : Fragment() {
             suppressSwitch = false
 
             binding.tvDetectedModules.text = if (lastScan.modules.isEmpty()) {
-                "未检测到第三方模块 · 点击查看说明"
+                "未检测到模块"
             } else {
                 val firstName = lastScan.modules.first().substringBefore("|")
                 if (lastScan.modules.size == 1) {
                     "已识别 1 个模块：$firstName"
                 } else {
-                    "已识别 ${lastScan.modules.size} 个模块（$firstName 等）· 点击查看"
+                    "已识别 ${lastScan.modules.size} 个模块（$firstName）"
                 }
             }
             updateSchedulerControlsVisibility()

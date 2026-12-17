@@ -46,8 +46,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             val ksPath = System.getenv("KEYSTORE_FILE")
             if (!ksPath.isNullOrBlank() && File(ksPath).exists()) {
                 signingConfig = signingConfigs.getByName("release")

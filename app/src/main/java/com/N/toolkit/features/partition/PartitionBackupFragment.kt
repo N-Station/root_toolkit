@@ -228,16 +228,16 @@ class PartitionBackupFragment : Fragment() {
             context = requireContext(),
             title = "${item.name} · $sizeText",
             subtitle = "LUN${item.lun} · ${item.blockDevice}",
-            headerIconRes = R.drawable.ic_tool_partition,
+            headerIconRes = null,
             actions = listOf(
-                com.N.toolkit.ui.Md3BottomSheet.ActionItem("读取备份 (.img)", R.drawable.ic_tool_partition) {
+                com.N.toolkit.ui.Md3BottomSheet.ActionItem("读取备份 (.img)", null) {
                     backupPartition(item)
                 },
-                com.N.toolkit.ui.Md3BottomSheet.ActionItem("写入镜像 (.img)", R.drawable.ic_tool_misc) {
+                com.N.toolkit.ui.Md3BottomSheet.ActionItem("写入镜像 (.img)", null) {
                     pendingWriteTarget = item
                     pickImageLauncher.launch(arrayOf("*/*"))
                 },
-                com.N.toolkit.ui.Md3BottomSheet.ActionItem("清空分区 (/dev/zero)", R.drawable.ic_tool_misc, isDanger = true) {
+                com.N.toolkit.ui.Md3BottomSheet.ActionItem("清空分区 (/dev/zero)", null, isDanger = true) {
                     confirmAndWipePartition(item)
                 }
             )

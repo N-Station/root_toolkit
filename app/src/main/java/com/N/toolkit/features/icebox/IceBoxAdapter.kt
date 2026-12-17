@@ -52,7 +52,7 @@ class IceBoxAdapter(
         } else {
             holder.b.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
             holder.iconJob = scope.launch {
-                val drawable = withContext(Dispatchers.IO) { IceBoxHelper.loadIconDrawable(context, item) }
+                val drawable = withContext(Dispatchers.IO) { runCatching { context.packageManager.getApplicationIcon(item.packageName) }.getOrNull() }
                 if (drawable != null) {
                     iconCache.put(item.packageName, drawable)
                     if (holder.b.ivIcon.tag == item.packageName) {

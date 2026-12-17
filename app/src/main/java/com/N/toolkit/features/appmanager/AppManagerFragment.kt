@@ -97,31 +97,31 @@ class AppManagerFragment : Fragment() {
             title = app.appName,
             subtitle = app.packageName,
             headerDrawable = drawable,
-            headerIconRes = if (drawable == null) R.drawable.ic_tool_apps else null,
+            headerIconRes = if (drawable == null) null else null,
             actions = listOf(
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     if (app.isEnabled) "冻结应用" else "解冻应用",
-                    R.drawable.ic_tool_apps
+                    null
                 ) { runShellAction { AppManagerHelper.setAppEnabled(app.packageName, !app.isEnabled) } },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     if (app.isSuspended) "取消暂停 (Unsuspend)" else "暂停运行 (Suspend)",
-                    R.drawable.ic_tool_scheduler
+                    null
                 ) { runShellAction { AppManagerHelper.setAppSuspended(app.packageName, !app.isSuspended) } },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     "提取 APK 到下载目录",
-                    R.drawable.ic_tool_partition
+                    null
                 ) { extractApk(app) },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     "生成系统应用模块 (priv-app)",
-                    R.drawable.ic_tool_misc
+                    null
                 ) { buildSystemModule(app, asPrivApp = true) },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     "生成系统应用模块 (system/app)",
-                    R.drawable.ic_tool_misc
+                    null
                 ) { buildSystemModule(app, asPrivApp = false) },
                 com.N.toolkit.ui.Md3BottomSheet.ActionItem(
                     "卸载应用",
-                    R.drawable.ic_tool_misc,
+                    null,
                     isDanger = true
                 ) { confirmAndUninstall(app) }
             )
