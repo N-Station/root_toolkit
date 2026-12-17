@@ -9,7 +9,7 @@ import java.io.File
 /**
  * 应用进程侧 LSPosed 配置管理器。
  * 与 XposedConfigReader 物理分离，避免 system_server 误加载应用层特权/UI 类。
- * 写入时同时落盘到 SharedPreferences 与 /data/system/root_toolbox_xposed.conf (644)，实现免重启热生效。
+ * 写入时同时落盘到 SharedPreferences 与 /data/system/root_toolkit_xposed.conf (644)，实现免重启热生效。
  */
 object XposedConfigManager {
     private const val PREFS_NAME = "xposed_hook_prefs"
@@ -30,7 +30,7 @@ object XposedConfigManager {
     suspend fun saveConfig(context: Context, values: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
         saveLocalMap(context, values)
         val content = buildString {
-            appendLine("# RootToolbox LSPosed Config")
+            appendLine("# RootToolkit LSPosed Config")
             values.entries.sortedBy { it.key }.forEach { (k, v) ->
                 val safeKey = k.trim().replace("\n", "").replace("=", "")
                 val safeVal = v.trim().replace("\n", "")
