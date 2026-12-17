@@ -1,4 +1,4 @@
-# RootToolbox (`com.N.toolbox`)
+# RootToolkit (`com.N.toolbox`)
 
 面向 Android 17（`targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，支持全局预见返回。
 
