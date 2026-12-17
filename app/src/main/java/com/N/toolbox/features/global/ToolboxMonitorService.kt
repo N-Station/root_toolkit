@@ -347,7 +347,7 @@ class ToolboxMonitorService : Service() {
             val tempText = String.format(Locale.US, "%.1f ℃", tempC)
             "$tempText · $powerText"
         } else {
-            "RootToolbox 后台服务"
+            "RootToolkit 后台服务"
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
