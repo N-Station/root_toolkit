@@ -1,2 +1,6 @@
--keep class com.N.toolbox.core.ShellUserService { *; }
--keep class com.N.toolbox.IShellService** { *; }
+-dontobfuscate
+-dontwarn de.robv.android.xposed.**
+-keep class com.N.toolkit.core.ShellUserService { *; }
+-keep class com.N.toolkit.IShellService** { *; }
+-keep class com.N.toolkit.xposed.XposedEntry { *; }
+-keep class com.N.toolkit.xposed.XposedConfigProvider { *; }

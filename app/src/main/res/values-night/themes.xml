@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base Dark Theme: Deep charcoal canvas + clearly lifted tonal containers (zero 1dp strokes) -->
+    <style name="Theme.RootToolkit" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#ADC8FF</item>
+        <item name="colorOnPrimary">#002F77</item>
+        <item name="colorPrimaryContainer">#0045A6</item>
+        <item name="colorOnPrimaryContainer">#D8E5FF</item>
+        <item name="colorSecondary">#BCC7E0</item>
+        <item name="colorOnSecondary">#233049</item>
+        <item name="colorSecondaryContainer">#3D4D6B</item>
+        <item name="colorOnSecondaryContainer">#DCE6FF</item>
+        <item name="colorTertiary">#CCBEFF</item>
+        <item name="colorOnTertiary">#342376</item>
+        <item name="colorTertiaryContainer">#4B3A8E</item>
+        <item name="colorOnTertiaryContainer">#E7DEFF</item>
+        <item name="colorSurface">#0B0D12</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorSurfaceVariant">#3F444F</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
+        <item name="colorOutline">#8E919C</item>
+        <item name="colorOutlineVariant">#444854</item>
+        <item name="colorSurfaceContainerLowest">#06080C</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorSurfaceContainer">#222731</item>
+        <item name="colorSurfaceContainerHigh">#2B313E</item>
+        <item name="colorSurfaceContainerHighest">#363E4D</item>
+        <item name="colorError">#E59894</item>
+        <item name="colorOnError">#561614</item>
+        <item name="colorErrorContainer">#3B2324</item>
+        <item name="colorOnErrorContainer">#F2B8B5</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.RootToolkit.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RootToolkit.BottomSheetDialog</item>
+        <item name="materialButtonStyle">@style/Widget.RootToolkit.Button</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.RootToolkit.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.RootToolkit.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.RootToolkit.Large</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolkit.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">#1A1E26</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorSurfaceContainerHigh">#1A1E26</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.RootToolkit.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.RootToolkit.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorSurface">#1A1E26</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
+    </style>
+
+    <!-- 7-color MD3E Dark tonal palettes with crisp surface-to-card contrast -->
+    <!-- 0: Google Blue -->
+    <style name="ThemeOverlay.RootToolkit.Blue" parent="">
+        <item name="colorPrimary">#ADC8FF</item>
+        <item name="colorOnPrimary">#002F77</item>
+        <item name="colorPrimaryContainer">#0045A6</item>
+        <item name="colorOnPrimaryContainer">#D8E5FF</item>
+        <item name="colorSecondary">#BCC7E0</item>
+        <item name="colorOnSecondary">#233049</item>
+        <item name="colorSecondaryContainer">#3D4D6B</item>
+        <item name="colorOnSecondaryContainer">#DCE6FF</item>
+        <item name="colorSurface">#0B0D12</item>
+        <item name="colorOnSurface">#E6E8F0</item>
+        <item name="colorSurfaceVariant">#3F444F</item>
+        <item name="colorOnSurfaceVariant">#C4C7D2</item>
+        <item name="colorOutlineVariant">#444854</item>
+        <item name="colorSurfaceContainerLowest">#06080C</item>
+        <item name="colorSurfaceContainerLow">#1A1E26</item>
+        <item name="colorSurfaceContainer">#222731</item>
+        <item name="colorSurfaceContainerHigh">#2B313E</item>
+        <item name="colorSurfaceContainerHighest">#363E4D</item>
+    </style>
+
+    <!-- 1: Teal Cyan -->
+    <style name="ThemeOverlay.RootToolkit.Teal" parent="">
+        <item name="colorPrimary">#80D6C9</item>
+        <item name="colorOnPrimary">#003731</item>
+        <item name="colorPrimaryContainer">#005048</item>
+        <item name="colorOnPrimaryContainer">#9DF2E5</item>
+        <item name="colorSecondary">#B1CCC6</item>
+        <item name="colorOnSecondary">#1C3531</item>
+        <item name="colorSecondaryContainer">#34504B</item>
+        <item name="colorOnSecondaryContainer">#D0ECE6</item>
+        <item name="colorSurface">#090F0E</item>
+        <item name="colorOnSurface">#E1E8E6</item>
+        <item name="colorSurfaceVariant">#3B4745</item>
+        <item name="colorOnSurfaceVariant">#BEC9C6</item>
+        <item name="colorOutlineVariant">#3F4947</item>
+        <item name="colorSurfaceContainerLowest">#050908</item>
+        <item name="colorSurfaceContainerLow">#172120</item>
+        <item name="colorSurfaceContainer">#1F2A28</item>
+        <item name="colorSurfaceContainerHigh">#283432</item>
+        <item name="colorSurfaceContainerHighest">#33413F</item>
+    </style>
+
+    <!-- 2: Indigo Violet -->
+    <style name="ThemeOverlay.RootToolkit.Indigo" parent="">
+        <item name="colorPrimary">#C9BEFF</item>
+        <item name="colorOnPrimary">#2F1870</item>
+        <item name="colorPrimaryContainer">#453087</item>
+        <item name="colorOnPrimaryContainer">#E5DEFF</item>
+        <item name="colorSecondary">#CAC3DC</item>
+        <item name="colorOnSecondary">#322D41</item>
+        <item name="colorSecondaryContainer">#4D4761</item>
+        <item name="colorOnSecondaryContainer">#EAE3FC</item>
+        <item name="colorSurface">#0E0D12</item>
+        <item name="colorOnSurface">#E9E4EE</item>
+        <item name="colorSurfaceVariant">#45424D</item>
+        <item name="colorOnSurfaceVariant">#CAC4D2</item>
+        <item name="colorOutlineVariant">#48454F</item>
+        <item name="colorSurfaceContainerLowest">#08070B</item>
+        <item name="colorSurfaceContainerLow">#1F1D26</item>
+        <item name="colorSurfaceContainer">#272530</item>
+        <item name="colorSurfaceContainerHigh">#312E3B</item>
+        <item name="colorSurfaceContainerHighest">#3D3949</item>
+    </style>
+
+    <!-- 3: Coral Terracotta -->
+    <style name="ThemeOverlay.RootToolkit.Coral" parent="">
+        <item name="colorPrimary">#FFB4A8</item>
+        <item name="colorOnPrimary">#680F06</item>
+        <item name="colorPrimaryContainer">#902619</item>
+        <item name="colorOnPrimaryContainer">#FFDAD4</item>
+        <item name="colorSecondary">#E7BDB6</item>
+        <item name="colorOnSecondary">#442925</item>
+        <item name="colorSecondaryContainer">#64443E</item>
+        <item name="colorOnSecondaryContainer">#FFE0DA</item>
+        <item name="colorSurface">#120B0A</item>
+        <item name="colorOnSurface">#F4E3E0</item>
+        <item name="colorSurfaceVariant">#50403E</item>
+        <item name="colorOnSurfaceVariant">#DBC5C1</item>
+        <item name="colorOutlineVariant">#534341</item>
+        <item name="colorSurfaceContainerLowest">#0B0606</item>
+        <item name="colorSurfaceContainerLow">#251B19</item>
+        <item name="colorSurfaceContainer">#2E2220</item>
+        <item name="colorSurfaceContainerHigh">#382B29</item>
+        <item name="colorSurfaceContainerHighest">#453634</item>
+    </style>
+
+    <!-- 4: Amber Ochre -->
+    <style name="ThemeOverlay.RootToolkit.Amber" parent="">
+        <item name="colorPrimary">#FFB870</item>
+        <item name="colorOnPrimary">#4A2800</item>
+        <item name="colorPrimaryContainer">#693C00</item>
+        <item name="colorOnPrimaryContainer">#FFDCBE</item>
+        <item name="colorSecondary">#E1C1A4</item>
+        <item name="colorOnSecondary">#402C18</item>
+        <item name="colorSecondaryContainer">#604830</item>
+        <item name="colorOnSecondaryContainer">#FFE2C8</item>
+        <item name="colorSurface">#110D08</item>
+        <item name="colorOnSurface">#F2E4D9</item>
+        <item name="colorSurfaceVariant">#4E4237</item>
+        <item name="colorOnSurfaceVariant">#D8C6B8</item>
+        <item name="colorOutlineVariant">#51453A</item>
+        <item name="colorSurfaceContainerLowest">#0A0704</item>
+        <item name="colorSurfaceContainerLow">#241C16</item>
+        <item name="colorSurfaceContainer">#2D241C</item>
+        <item name="colorSurfaceContainerHigh">#372D24</item>
+        <item name="colorSurfaceContainerHighest">#43382E</item>
+    </style>
+
+    <!-- 5: Forest Sage -->
+    <style name="ThemeOverlay.RootToolkit.Green" parent="">
+        <item name="colorPrimary">#8FD88C</item>
+        <item name="colorOnPrimary">#00390B</item>
+        <item name="colorPrimaryContainer">#085316</item>
+        <item name="colorOnPrimaryContainer">#AAF5A6</item>
+        <item name="colorSecondary">#B9CCB5</item>
+        <item name="colorOnSecondary">#253424</item>
+        <item name="colorSecondaryContainer">#3F523D</item>
+        <item name="colorOnSecondaryContainer">#D9ECD5</item>
+        <item name="colorSurface">#0A0F0A</item>
+        <item name="colorOnSurface">#E4E8DF</item>
+        <item name="colorSurfaceVariant">#3F463D</item>
+        <item name="colorOnSurfaceVariant">#C5CCC0</item>
+        <item name="colorOutlineVariant">#424940</item>
+        <item name="colorSurfaceContainerLowest">#060906</item>
+        <item name="colorSurfaceContainerLow">#192119</item>
+        <item name="colorSurfaceContainer">#212A21</item>
+        <item name="colorSurfaceContainerHigh">#2A3429</item>
+        <item name="colorSurfaceContainerHighest">#354134</item>
+    </style>
+
+    <!-- 6: Rose Berry -->
+    <style name="ThemeOverlay.RootToolkit.Rose" parent="">
+        <item name="colorPrimary">#FFB0C8</item>
+        <item name="colorOnPrimary">#63002F</item>
+        <item name="colorPrimaryContainer">#81043D</item>
+        <item name="colorOnPrimaryContainer">#FFD9E2</item>
+        <item name="colorSecondary">#E3BDC6</item>
+        <item name="colorOnSecondary">#422931</item>
+        <item name="colorSecondaryContainer">#62444D</item>
+        <item name="colorOnSecondaryContainer">#FFE0E8</item>
+        <item name="colorSurface">#120B0D</item>
+        <item name="colorOnSurface">#F3E3E6</item>
+        <item name="colorSurfaceVariant">#4E4044</item>
+        <item name="colorOnSurfaceVariant">#D8C5C9</item>
+        <item name="colorOutlineVariant">#514347</item>
+        <item name="colorSurfaceContainerLowest">#0B0608</item>
+        <item name="colorSurfaceContainerLow">#241B1E</item>
+        <item name="colorSurfaceContainer">#2D2226</item>
+        <item name="colorSurfaceContainerHigh">#372B2F</item>
+        <item name="colorSurfaceContainerHighest">#44363B</item>
+    </style>
+</resources>

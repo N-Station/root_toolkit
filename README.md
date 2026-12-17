@@ -1,6 +1,8 @@
-# RootToolbox (`com.N.toolbox`)
+# RootToolkit (`com.N.toolkit`)
 
-面向 Android 17（`targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，支持全局预见返回。
+面向 Android 17（`minSdk = 29` / `targetSdk = 37` / `compileSdk = 36`）的轻量级、原生 Material 3 DayNight 风格系统工具箱，采用单 `:app` 模块架构，支持全局预见返回。
+
+> 全部功能已在Android17中经由人类完全验证可用，结果不构成对于未测试的安卓版的兼容性建议。
 
 ## 核心功能
 
@@ -17,9 +19,8 @@
 - **系统调度（`SchedulerFragment`）**：
   - 自动联动 `uperf` / `uperfgt` / `/data/powercfg.sh` 等模块；无模块时默认关闭内置调度，开启后可配置各模式频率限制与手动定频。
   - 支持分应用调度与场景规则（调度模式、自动关闭自动亮度、自动开启 GPS）。
-- **帧率记录 & 充放电曲线（`PerfMonitorFragment` / `PowerCurveFragment`）**：
+- **帧率记录（`PerfMonitorFragment`）**：
   - 紧凑 FPS 浮窗通过 `SurfaceFlinger 1013` / `--latency` 采集真实实时帧率，支持录帧与 CSV 导出。
-  - 独立充放电曲线页面，同步绘制功率/时间与温度/时间同轴曲线并支持 CSV 导出。
 
 ## 手动编译命令
 
@@ -45,3 +46,7 @@
    ```bash
    gradle assembleDebug --no-daemon
    ```
+## 许可证
+引用请标注来源为本仓库
+
+GNU General Public License v3.0，见 `LICENSE`。
