@@ -13,8 +13,8 @@ android {
         applicationId = "com.N.toolkit"
         minSdk = 29
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.4.1"
 
         val gitShortSha = (System.getenv("GIT_COMMIT_SHORT") ?: runCatching {
             val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
