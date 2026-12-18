@@ -144,10 +144,13 @@ object IceBoxHelper {
                 throw IllegalStateException("解冻失败，请检查 Root 权限")
             }
             val startRes = ToolboxKit.execShell(
-                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $packageName",
+                "am start --user 0 -n \"$(cmd package resolve-activity --brief --user 0 -c android.intent.category.LAUNCHER $packageName | tail -n 1)\"",
                 log = false
             )
-            if (!startRes.success) throw IllegalStateException("未找到启动入口")
+            if (!startRes.success || startRes.output.contains("Error:", ignoreCase = true)) {
+                ToolboxKit.logFeatureError("冰箱", "启动 $packageName 失败: ${startRes.output}")
+                throw IllegalStateException("未找到启动入口")
+            }
         }
     }
 }
