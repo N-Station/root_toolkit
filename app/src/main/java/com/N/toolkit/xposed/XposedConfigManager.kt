@@ -26,7 +26,11 @@ object XposedConfigManager {
                 editor.remove(k)
             }
         }
-        editor.commit()
+        val ok = editor.commit()
+        if (ok) {
+            XposedConfigProvider.notifyChanged(context)
+        }
+        ok
     }
 
     private fun loadLocalMap(context: Context): Map<String, String> {

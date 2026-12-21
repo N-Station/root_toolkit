@@ -48,10 +48,20 @@ class XposedConfigProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     companion object {
+        const val AUTHORITY = "com.N.toolkit.xposed.config"
+        val CONTENT_URI: Uri = Uri.parse("content://$AUTHORITY")
         const val METHOD_GET_CONFIG = "get_config"
         const val EXTRA_ENTRIES = "entries"
         const val EXTRA_ICEBOX_PACKAGES = "icebox_packages"
         const val ICEBOX_PREFS_NAME = "icebox_prefs"
         const val ICEBOX_KEY_PACKAGES = "managed_packages"
+
+        /** 配置或冰箱受管列表落盘后主动通知 system_server 侧 ContentObserver 异步刷新。 */
+        fun notifyChanged(context: Context) {
+            try {
+                (context.applicationContext ?: context).contentResolver.notifyChange(CONTENT_URI, null)
+            } catch (_: Throwable) {
+            }
+        }
     }
 }

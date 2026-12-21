@@ -23,6 +23,7 @@ import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 冰箱自动解冻/回冻 Hook。
@@ -41,20 +42,23 @@ class IceBoxAutoUnfreezeHook {
             "execute",
             object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    val token = Binder.clearCallingIdentity()
                     try {
-                        val cfg = XposedConfigReader.readSnapshot()
+                        if (XposedConfigReader.needsInitialization()) {
+                            XposedConfigReader.ensureInitializedAsync(getWorkerHandler())
+                        }
+                        val cfg = XposedConfigReader.getCachedSnapshot()
                         val autoUnfreeze = cfg.getBoolean(KEY_AUTO_UNFREEZE_ENABLED, DEFAULT_AUTO_UNFREEZE_ENABLED)
                         val autoRefreeze = cfg.isHookEnabled(HOOK_ID, true)
                         if (!autoUnfreeze && !autoRefreeze) return
                         val managed = cfg.iceboxPackages
                         if (managed.isEmpty()) return
 
-                        val targetPkg = resolveTargetPackage(param, managed) ?: return
+                        val starter = param.thisObject ?: return
+                        val targetPkg = resolveTargetPackage(starter, managed) ?: return
                         if (targetPkg !in managed) return
-                        handleTargetLaunch(targetPkg, cfg, autoUnfreeze, autoRefreeze)
-                    } finally {
-                        Binder.restoreCallingIdentity(token)
+                        handleTargetLaunch(starter, targetPkg, cfg, autoUnfreeze, autoRefreeze)
+                    } catch (t: Throwable) {
+                        XposedBridge.log("$LOG_PREFIX ActivityStarter 拦截异常 -> ${t.message}")
                     }
                 }
             }
@@ -63,10 +67,9 @@ class IceBoxAutoUnfreezeHook {
     }
 
     private fun resolveTargetPackage(
-        param: XC_MethodHook.MethodHookParam,
+        starter: Any,
         managed: Set<String>
     ): String? {
-        val starter = param.thisObject ?: return null
         val request = getRequest(starter) ?: return null
         val intent = getIntent(request)
 
@@ -82,7 +85,11 @@ class IceBoxAutoUnfreezeHook {
             else -> return null
         }
 
+        // 已持有 WindowManagerGlobalLock（或无法确认锁态保守降级）时跳过同步 PackageManager 查询
+        if (holdsGlobalLock(starter)) return null
+
         val pm = currentContext()?.packageManager ?: return null
+        val token = Binder.clearCallingIdentity()
         return try {
             val flags = PackageManager.MATCH_DISABLED_COMPONENTS or
                 PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS or
@@ -95,10 +102,13 @@ class IceBoxAutoUnfreezeHook {
             null
         } catch (_: Throwable) {
             null
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
     }
 
     private fun handleTargetLaunch(
+        starter: Any,
         pkg: String,
         cfg: XposedConfigSnapshot,
         autoUnfreeze: Boolean,
@@ -111,21 +121,45 @@ class IceBoxAutoUnfreezeHook {
 
         val freezeDelaySec = cfg.getLong(KEY_FREEZE_DELAY_SEC, DEFAULT_FREEZE_DELAY_SEC, min = MIN_DELAY_SEC, max = 3600L)
 
-        if (isAppFrozen(pkg)) {
-            if (!autoUnfreeze) return
-            setPackageFrozen(pkg, freeze = false)
-            recentUnfreezeTime[pkg] = now
+        // 若当前线程已持有 WindowManagerGlobalLock（如 ActivityStartController.startActivities）或保守降级，
+        // 严禁执行同步 PackageManager 写操作，仅异步刷新自动回冻计时
+        if (holdsGlobalLock(starter)) {
             if (autoRefreeze) {
-                scheduleRefreeze(pkg, freezeDelaySec * 1000L)
+                recentUnfreezeTime[pkg] = now
+                scheduleRefreezeAsync(pkg, freezeDelaySec * 1000L)
             }
-        } else if (autoRefreeze) {
-            // 无论是由冰箱页先 pm enable 后启动，还是应用处于临时解冻状态，都重新启动/刷新自动回冻计时
-            recentUnfreezeTime[pkg] = now
-            scheduleRefreeze(pkg, freezeDelaySec * 1000L)
+            return
+        }
+
+        val token = Binder.clearCallingIdentity()
+        try {
+            if (isAppFrozen(pkg)) {
+                if (!autoUnfreeze) return
+                setPackageFrozen(pkg, freeze = false)
+                recentUnfreezeTime[pkg] = now
+                if (autoRefreeze) {
+                    scheduleRefreezeAsync(pkg, freezeDelaySec * 1000L)
+                }
+            } else if (autoRefreeze) {
+                // 无论是由冰箱页先 pm enable 后启动，还是应用处于临时解冻状态，都重新启动/刷新自动回冻计时
+                recentUnfreezeTime[pkg] = now
+                scheduleRefreezeAsync(pkg, freezeDelaySec * 1000L)
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
     }
 
-    private fun scheduleRefreeze(pkg: String, delayMs: Long) {
+    /** 将 AlarmManager 取消与注册统一投递至独立工作线程，避免在 ActivityStarter 热路径获取跨服务锁。 */
+    private fun scheduleRefreezeAsync(pkg: String, delayMs: Long) {
+        try {
+            getWorkerHandler().post { scheduleRefreezeOnWorker(pkg, delayMs) }
+        } catch (t: Throwable) {
+            XposedBridge.log("$LOG_PREFIX 投递回冻调度失败 -> ${t.message}")
+        }
+    }
+
+    private fun scheduleRefreezeOnWorker(pkg: String, delayMs: Long) {
         val am = currentContext()?.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         pendingAlarms.remove(pkg)?.let { old ->
             val token = Binder.clearCallingIdentity()
@@ -137,15 +171,20 @@ class IceBoxAutoUnfreezeHook {
             }
         }
 
-        val listener = AlarmManager.OnAlarmListener {
-            pendingAlarms.remove(pkg)
-            val liveCfg = XposedConfigReader.readSnapshot(forceRefresh = true)
-            if (!liveCfg.isHookEnabled(HOOK_ID, true) || pkg !in liveCfg.iceboxPackages) return@OnAlarmListener
-            val retrySec = liveCfg.getLong(KEY_FOREGROUND_RETRY_SEC, DEFAULT_FOREGROUND_RETRY_SEC, min = MIN_DELAY_SEC, max = 1800L)
-            if (isAppInForeground(pkg)) {
-                scheduleRefreeze(pkg, retrySec * 1000L)
-            } else {
-                setPackageFrozen(pkg, freeze = true)
+        val listener = object : AlarmManager.OnAlarmListener {
+            override fun onAlarm() {
+                pendingAlarms.remove(pkg, this)
+                if (!XposedConfigReader.isInitialized()) {
+                    XposedConfigReader.refreshNowOnWorker()
+                }
+                val liveCfg = XposedConfigReader.getCachedSnapshot()
+                if (!liveCfg.isHookEnabled(HOOK_ID, true) || pkg !in liveCfg.iceboxPackages) return
+                val retrySec = liveCfg.getLong(KEY_FOREGROUND_RETRY_SEC, DEFAULT_FOREGROUND_RETRY_SEC, min = MIN_DELAY_SEC, max = 1800L)
+                if (isAppInForeground(pkg)) {
+                    scheduleRefreezeOnWorker(pkg, retrySec * 1000L)
+                } else {
+                    setPackageFrozen(pkg, freeze = true)
+                }
             }
         }
         pendingAlarms[pkg] = listener
@@ -161,7 +200,7 @@ class IceBoxAutoUnfreezeHook {
                 getWorkerHandler()
             )
         } catch (t: Throwable) {
-            pendingAlarms.remove(pkg)
+            pendingAlarms.remove(pkg, listener)
             XposedBridge.log("$LOG_PREFIX AlarmManager 调度失败 -> ${t.message}")
         } finally {
             Binder.restoreCallingIdentity(token)
@@ -169,6 +208,95 @@ class IceBoxAutoUnfreezeHook {
     }
 
     private fun currentContext(): Context? = XposedSystemContext.get()
+
+    /**
+     * 判断当前线程是否已持有 WindowManagerGlobalLock。
+     * 反射失败或字段缺失时按保守策略返回 true，绝不向 system_server 热路径抛未捕获异常。
+     */
+    private fun holdsGlobalLock(starter: Any): Boolean {
+        return try {
+            val sCls = starter.javaClass
+            if (starterServiceClass != sCls) {
+                synchronized(this) {
+                    if (starterServiceClass != sCls) {
+                        starterServiceField = findFieldInHierarchy(
+                            sCls,
+                            "mService",
+                            "ActivityTaskManagerService"
+                        )
+                        starterServiceClass = sCls
+                    }
+                }
+            }
+            val service = starterServiceField?.get(starter)
+            if (service == null) {
+                logGlobalLockFallbackOnce("未获取到 ActivityStarter.mService，按持锁保守降级")
+                return true
+            }
+
+            val svcCls = service.javaClass
+            if (serviceGlobalLockClass != svcCls) {
+                synchronized(this) {
+                    if (serviceGlobalLockClass != svcCls) {
+                        serviceGlobalLockField = findFieldInHierarchy(
+                            svcCls,
+                            "mGlobalLock",
+                            "WindowManagerGlobalLock"
+                        )
+                        serviceGlobalLockClass = svcCls
+                    }
+                }
+            }
+            val lock = serviceGlobalLockField?.get(service)
+            if (lock == null) {
+                logGlobalLockFallbackOnce("未获取到 ActivityTaskManagerService.mGlobalLock，按持锁保守降级")
+                return true
+            }
+            Thread.holdsLock(lock)
+        } catch (t: Throwable) {
+            logGlobalLockFallbackOnce("检测 WindowManagerGlobalLock 异常 (${t.message})，按持锁保守降级")
+            true
+        }
+    }
+
+    private fun findFieldInHierarchy(
+        startCls: Class<*>,
+        fieldName: String,
+        fallbackTypeSimpleName: String
+    ): Field? {
+        var cls: Class<*>? = startCls
+        while (cls != null && cls != Any::class.java) {
+            try {
+                return cls.getDeclaredField(fieldName).apply { isAccessible = true }
+            } catch (_: Throwable) {
+            }
+            cls = cls.superclass
+        }
+        cls = startCls
+        while (cls != null && cls != Any::class.java) {
+            try {
+                val matched = cls.declaredFields.firstOrNull {
+                    it.type.simpleName == fallbackTypeSimpleName
+                }
+                if (matched != null) {
+                    matched.isAccessible = true
+                    return matched
+                }
+            } catch (_: Throwable) {
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    private fun logGlobalLockFallbackOnce(msg: String) {
+        if (globalLockFallbackLogged.compareAndSet(false, true)) {
+            try {
+                XposedBridge.log("$LOG_PREFIX $msg")
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     private fun getRequest(starter: Any): Any? {
         val cls = starter.javaClass
@@ -252,7 +380,7 @@ class IceBoxAutoUnfreezeHook {
         try {
             pm.setApplicationEnabledSetting(pkg, newState, flags)
             XposedBridge.log("$LOG_PREFIX 状态切换成功 pkg=$pkg frozen=$freeze")
-            notifyUiState(pkg, enabled = !freeze)
+            notifyUiStateAsync(pkg, enabled = !freeze)
         } catch (t: Throwable) {
             XposedBridge.log("$LOG_PREFIX PM 切换失败 -> ${t.message}")
         } finally {
@@ -260,9 +388,18 @@ class IceBoxAutoUnfreezeHook {
         }
     }
 
-    /** 冻结/解冻动作完成后主动推送给 UI，避免 UI 轮询或回查 PackageManager。 */
+    /** 异步推送冻结/解冻状态给 UI，避免在 ActivityStarter 线程同步进入 AMS 广播锁。 */
+    private fun notifyUiStateAsync(pkg: String, enabled: Boolean) {
+        try {
+            getWorkerHandler().post { notifyUiStateOnWorker(pkg, enabled) }
+        } catch (t: Throwable) {
+            XposedBridge.log("$LOG_PREFIX 投递 UI 状态同步失败 -> ${t.message}")
+        }
+    }
+
     @SuppressLint("MissingPermission")
-    private fun notifyUiState(pkg: String, enabled: Boolean) {
+    private fun notifyUiStateOnWorker(pkg: String, enabled: Boolean) {
+        val token = Binder.clearCallingIdentity()
         try {
             val ctx = currentContext() ?: return
             ctx.sendBroadcastAsUser(
@@ -275,6 +412,8 @@ class IceBoxAutoUnfreezeHook {
             XposedBridge.log("$LOG_PREFIX 已同步 UI 状态 pkg=$pkg enabled=$enabled")
         } catch (t: Throwable) {
             XposedBridge.log("$LOG_PREFIX 同步 UI 状态失败 -> ${t.message}")
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
     }
 
@@ -330,6 +469,7 @@ class IceBoxAutoUnfreezeHook {
 
         private val pendingAlarms = ConcurrentHashMap<String, AlarmManager.OnAlarmListener>()
         private val recentUnfreezeTime = ConcurrentHashMap<String, Long>()
+        private val globalLockFallbackLogged = AtomicBoolean(false)
 
         @Volatile
         private var workerHandler: Handler? = null
@@ -338,6 +478,14 @@ class IceBoxAutoUnfreezeHook {
         private var starterClass: Class<*>? = null
         @Volatile
         private var starterRequestField: Field? = null
+        @Volatile
+        private var starterServiceClass: Class<*>? = null
+        @Volatile
+        private var starterServiceField: Field? = null
+        @Volatile
+        private var serviceGlobalLockClass: Class<*>? = null
+        @Volatile
+        private var serviceGlobalLockField: Field? = null
         @Volatile
         private var requestClass: Class<*>? = null
         @Volatile
