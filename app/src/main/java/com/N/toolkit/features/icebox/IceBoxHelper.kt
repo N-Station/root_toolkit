@@ -7,6 +7,7 @@ import com.N.toolkit.core.ShellResult
 import com.N.toolkit.core.ToolboxKit
 import com.N.toolkit.features.appmanager.AppInfoItem
 import com.N.toolkit.features.appmanager.AppManagerHelper
+import com.N.toolkit.xposed.XposedConfigProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -103,10 +104,13 @@ object IceBoxHelper {
     }
 
     private fun saveLocalManagedPackages(context: Context, packages: Set<String>) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val ok = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putStringSet(KEY_MANAGED_PACKAGES, packages.toSet())
             .commit()
+        if (ok) {
+            XposedConfigProvider.notifyChanged(context)
+        }
     }
 
     suspend fun freezeApp(packageName: String): ShellResult {
